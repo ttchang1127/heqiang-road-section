@@ -38,14 +38,14 @@
     <button id="planDownload" type="button">下載平面 SVG</button>
   </div>
   <div class="plan-controls">
-    <label>平面長度（m） <input id="planLength" type="number" min="1" max="1000" step="0.01" value="20.00"></label>
-    <label>剖切 Z（m） <input id="sectionZ" type="number" step="0.01" max="0" value="-10.00"></label>
-    <input id="sectionSlider" type="range" min="0" max="20" step="0.01" value="10" aria-label="沿道路移動剖切線">
+    <label>平面長度（m） <input id="planLength" type="number" min="1" max="1000" step="0.01" value="5.00"></label>
+    <label>剖切 Z（m） <input id="sectionZ" type="number" step="0.01" min="-5" max="0" value="-2.50"></label>
+    <input id="sectionSlider" type="range" min="0" max="5" step="0.01" value="2.5" aria-label="沿道路移動剖切線">
   </div>
   <div class="canvas" id="planCanvas"><svg id="planDrawing" xmlns="http://www.w3.org/2000/svg" aria-label="和強路 X–Z 平面圖與剖切位置"></svg></div>
-  <div class="summary"><span>橫向與斷面共用 X 刻度，縱向依左側 Z 刻度讀取。</span></div>
+  <div class="summary"><span>每格 0.20 × 0.20 m。勾選吸附可對齊到 0.10 m 半格。</span></div>
 </section>
-<section class="card"><div class="heading"><div><h2>地下斷面（X–Y）</h2><p>目前剖切 Z＝<strong id="cutReadout">−10.00</strong> m。地面 Y＝0，地下 Y 為負。</p></div><button id="ugDownload">下載地下斷面 SVG</button></div>
+<section class="card"><div class="heading"><div><h2>地下斷面（X–Y）</h2><p>目前剖切 Z＝<strong id="cutReadout">−2.50</strong> m。地面 Y＝0，地下 Y 為負。</p></div><button id="ugDownload">下載地下斷面 SVG</button></div>
 <div id="sketchBar" class="sketch-bar" role="group" aria-label="斷面繪圖工具">
 <label>工具 <select id="penMode"><option value="move">選取／移動</option><option value="line">直線／折線</option><option value="arc">圓弧</option></select></label>
 <label class="color-control">線色 <span id="penColorPreview" class="swatch" aria-hidden="true"></span><select id="penColor" aria-label="線色"></select></label>
@@ -98,6 +98,8 @@ function persistSurface(){
   try{localStorage.setItem(surfaceKey,JSON.stringify(serializeSurface()))}catch{}
 }
 try{parts=readSurface(JSON.parse(localStorage.getItem(surfaceKey)))??parts}catch{}
+const defaultPlanLength=5;
+const defaultSectionZ=-defaultPlanLength/2;
 const snapStepCm=10;
 const snapStepM=snapStepCm/100;
 const snapBox=document.getElementById('snapEdges');
@@ -135,4 +137,4 @@ parts[d.i-1][2]=d.left+move;if(d.right!==undefined)parts[d.i][2]=d.right-move;re
 svg.onpointerup=svg.onpointercancel=()=>{if(drag){drag=null;persistSurface();render()}};
 document.querySelector('#reset').onclick=()=>{parts=fresh();persistSurface();render()};
 document.querySelector('#download').onclick=()=>{const out=svg.cloneNode(true);out.querySelectorAll('.handle').forEach(h=>h.remove());out.setAttribute('width','1200');out.setAttribute('height','335');const url=URL.createObjectURL(new Blob([out.outerHTML],{type:'image/svg+xml'}));const a=document.createElement('a');a.href=url;a.download='和強路_右半幅標準斷面.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};render();
-</script><script src="section-sketch.js?v=plan1"></script><script src="section-plan.js?v=plan1"></script><script src="underground.js?v=plan1"></script></html>
+</script><script src="section-sketch.js?v=plan5"></script><script src="section-plan.js?v=plan5"></script><script src="underground.js?v=plan1"></script></html>

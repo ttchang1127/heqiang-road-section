@@ -1,13 +1,18 @@
 function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis}){
   const find=id=>document.getElementById(id);
   const svg=find('planDrawing'), lengthInput=find('planLength'), cutInput=find('sectionZ'), slider=find('sectionSlider');
-  const key='heqiang-section-plan-v1';
-  const top=72, bottom=365, height=410;
+  const key='heqiang-section-plan-v2';
+  const legacyKey='heqiang-section-plan-v1';
+  const top=72, bottom=top+defaultPlanLength*unit, height=bottom+45;
+  const gridStep=.2;
   const round=n=>Math.round(n*100)/100;
   const label=n=>n===0?'0.00':'−'+Math.abs(n).toFixed(2);
   const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
   function defaults(){
-    return {length:20,cut:-10,spans:{E:{start:-9.5,end:-10.5},G:{start:-7.4,end:-8.6},H:{start:-11.5,end:-12.5}}};
+    return {
+      length:defaultPlanLength,cut:defaultSectionZ,
+      spans:{E:{start:-2,end:-3},G:{start:-.9,end:-2.1},H:{start:-3,end:-4}}
+    };
   }
   function validSpan({start,end}){
     return Number.isFinite(start)&&Number.isFinite(end)&&start<=0&&end>=-1000&&round(start-end)>=.01;
@@ -24,7 +29,17 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
     return {length:data.length,cut:data.cut,spans};
   }
   let state=defaults(), frame, footprints=[], gesture=null;
-  try{state=read(JSON.parse(localStorage.getItem(key)))??state}catch{}
+  function isFormerDefault(plan){
+    const previous={E:{start:-9.5,end:-10.5},G:{start:-7.4,end:-8.6},H:{start:-11.5,end:-12.5}};
+    return plan.length===20&&plan.cut===-10&&Object.keys(plan.spans).length===3&&
+      Object.entries(previous).every(([id,span])=>plan.spans[id]?.start===span.start&&plan.spans[id]?.end===span.end);
+  }
+  try{
+    const saved=read(JSON.parse(localStorage.getItem(key)));
+    const legacy=saved?null:read(JSON.parse(localStorage.getItem(legacyKey)));
+    state=saved??(legacy&&!isFormerDefault(legacy)?legacy:state);
+    if(legacy)persist();
+  }catch{}
   function persist(){try{localStorage.setItem(key,JSON.stringify(state))}catch{}}
   function replace(next){state=next;persist()}
   function spanFor(id){return state.spans[id]??{start:0,end:-state.length}}
@@ -39,6 +54,7 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
     cutInput.min=-state.length;
     cutInput.value=state.cut.toFixed(2);
     slider.max=state.length;
+    slider.step=snapBox.checked?snapStepM:0.01;
     slider.value=-state.cut;
     find('cutReadout').textContent=label(state.cut);
   }
@@ -49,7 +65,8 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
     state.cut=next;persist();changed();
   }
   cutInput.onchange=()=>setCut(cutInput.valueAsNumber);
-  slider.oninput=()=>setCut(-slider.valueAsNumber);
+  slider.oninput=()=>snapCut(-slider.valueAsNumber);
+  snapBox.addEventListener('change',syncControls);
   lengthInput.onchange=()=>{
     const value=lengthInput.valueAsNumber;
     if(!Number.isFinite(value)||value<1||value>1000){syncControls();return}
@@ -64,17 +81,23 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
     const span=(hi-lo)*unit, endX=X(hi);
     svg.setAttribute('viewBox','0 0 '+width+' '+height);
     svg.style.minWidth=Math.round(width*.80)+'px';
-    let art='<title>和強路右半幅平面（X–Z）</title><g text-anchor="middle" font-family="PingFang TC,Microsoft JhengHei,sans-serif" fill="#28464e">';
+    const gridWidth=unit*gridStep, gridHeight=Z(-gridStep)-top;
+    let art='<title>和強路右半幅平面（X–Z）</title><defs>'+
+      '<pattern id="planGrid20" x="'+X(0)+'" y="'+top+'" width="'+gridWidth+'" height="'+gridHeight+'" patternUnits="userSpaceOnUse">'+
+      '<path d="M'+gridWidth+' 0 H0 V'+gridHeight+'" fill="none" stroke="#b8ced0" stroke-width="1"/></pattern></defs>'+
+      '<g text-anchor="middle" font-family="PingFang TC,Microsoft JhengHei,sans-serif" fill="#28464e">';
     art+='<rect data-plan-background x="'+left+'" y="'+top+'" width="'+span+'" height="'+(bottom-top)+'" fill="#f4f7f7" stroke="#a9c2c4"/>';
     for(const band of view.bands){
       const x=X(band.start), w=band.width*unit;
       art+='<rect x="'+x+'" y="'+top+'" width="'+w+'" height="'+(bottom-top)+'" fill="'+band.color+'" fill-opacity="'+(band.id==='drain'?'.40':'.20')+'" stroke="#b2c6c6" pointer-events="none"><title>'+band.name+'</title></rect>';
       if(w>38)art+=txt(x+w/2,60,band.name,w>95?15:12);
     }
+    art+='<rect x="'+left+'" y="'+top+'" width="'+span+'" height="'+(bottom-top)+
+      '" fill="url(#planGrid20)" pointer-events="none"/>';
     for(const [x,name,clr] of [[0,'CL · 0.00','#29595c'],[13.5,'ROW · 13.50','#a6442c']]){
       art+=line(X(x),27,X(x),bottom,clr,'stroke-dasharray="6 4" pointer-events="none"')+txt(X(x),20,name,15,'fill="'+clr+'"');
     }
-    const step=state.length<=4?1:state.length<=40?5:Math.ceil(state.length/50)*10;
+    const step=state.length<=10?1:state.length<=40?5:Math.ceil(state.length/50)*10;
     const stations=[0];
     for(let m=step;m<state.length;m+=step)stations.push(-m);
     stations.push(-state.length);
@@ -121,7 +144,7 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
     const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
     return {x:(p.x-left)/unit+frame.lo,z:-(p.y-top)*state.length/(bottom-top)};
   }
-  function dragCut(z){
+  function snapCut(z){
     setCut(snapBox.checked?Math.round(z/snapStepM)*snapStepM:z);
   }
   svg.onpointerdown=e=>{
@@ -138,7 +161,7 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
       const target=e.target.closest('[data-plan-item]');
       const item=target&&footprints.find(p=>p.id===target.dataset.planItem);
       if(!item){
-        if(e.target.hasAttribute('data-plan-background'))dragCut(origin.z);
+        if(e.target.hasAttribute('data-plan-background'))snapCut(origin.z);
         return;
       }
       gesture={id:e.pointerId,item,origin,span:spanFor(item.id),explicit:!!state.spans[item.id],clientX:e.clientX,clientY:e.clientY};
@@ -151,7 +174,7 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
     if(!gesture||gesture.id!==e.pointerId)return;
     const p=position(e);
     if(!gesture.item){
-      dragCut(gesture.originalCut+p.z-gesture.origin.z);
+      snapCut(gesture.originalCut+p.z-gesture.origin.z);
       return;
     }
     const g=gesture;
