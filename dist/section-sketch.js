@@ -288,8 +288,19 @@ function createSectionSketch({plot,redraw,toWorld,inFrame,navigateTo}){
     mode.value='move';
     renderComponents();controls();persist();
   }
+  function moveOnPlan(shape,pts,z){
+    shape.pts=pts;
+    shape.z=z;
+    if(shapes[selected]===shape&&shape.z!==sectionZ){
+      selectShape(-1);
+      controls();
+    }
+  }
+  function savePlanMove(){
+    persist();renderComponents();controls();
+  }
   return {
-    paint,pointerDown,pointerMove,pointerEnd,readShapes,replaceShapes,setSection,selectComponent,
+    paint,pointerDown,pointerMove,pointerEnd,readShapes,replaceShapes,setSection,moveOnPlan,savePlanMove,
     get shapes(){return shapes},
     get minX(){return extent(-1)},
     get maxX(){return extent(1)}

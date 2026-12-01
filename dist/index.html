@@ -20,8 +20,7 @@
 .plan-controls label{display:flex;align-items:center;gap:8px}
 .plan-controls input[type=number]{width:6em}
 .plan-controls input[type=range]{width:clamp(100px,16vw,280px);accent-color:#087a72}
-#planDrawing [data-plan-item],#planDrawing [data-cut]{cursor:grab;touch-action:none}
-#planDrawing [data-plan-sketch]{cursor:pointer;touch-action:manipulation}
+#planDrawing [data-plan-item],#planDrawing [data-plan-component]{cursor:grab;touch-action:none}
 #ugRows .slice-status{color:#536d73;font-size:14px}
 @media print{.plan-controls,#planDownload{display:none}#planCanvas{overflow:visible}#planDrawing{min-width:0!important}}
 
@@ -40,7 +39,7 @@
 <div id="underground" hidden>
 <section class="card">
   <div class="heading">
-    <div><h2>平面配置（X–Z）</h2><p>拖曳構件調整 X 與 Z，拖動剖切線更新下方斷面。</p></div>
+    <div><h2>平面配置（X–Z）</h2><p>點選構件，按住拖曳可調整 X 與 Z。用滑桿切換下方斷面。</p></div>
     <button id="planDownload" type="button">下載平面 SVG</button>
   </div>
   <div class="plan-controls">
@@ -49,7 +48,7 @@
     <input id="sectionSlider" type="range" min="0" max="5" step="0.01" value="2.5" aria-label="沿道路移動剖切線">
   </div>
   <div class="canvas" id="planCanvas"><svg id="planDrawing" xmlns="http://www.w3.org/2000/svg" aria-label="和強路 X–Z 平面圖與剖切位置"></svg></div>
-  <div class="summary"><span>每格 0.20 × 0.20 m。勾選吸附可對齊到 0.10 m 半格。</span></div>
+  <div class="summary"><strong id="planSelection">點選平面圖上的構件</strong><span>每格 0.20 × 0.20 m。勾選吸附可對齊到 0.10 m 半格。</span></div>
 </section>
 <section class="card"><div class="heading"><div><h2>地下斷面（X–Y）</h2><p>目前剖切 Z＝<strong id="cutReadout">−2.50</strong> m。地面 Y＝0，地下 Y 為負。</p></div><button id="ugDownload">下載地下斷面 SVG</button></div>
 <div id="sketchBar" class="sketch-bar" role="group" aria-label="斷面繪圖工具">
@@ -156,4 +155,4 @@ parts[d.i-1][2]=d.left+move;if(d.right!==undefined)parts[d.i][2]=d.right-move;re
 svg.onpointerup=svg.onpointercancel=()=>{if(drag){drag=null;persistSurface();render()}};
 document.querySelector('#reset').onclick=()=>{parts=fresh();persistSurface();render()};
 document.querySelector('#download').onclick=()=>{const out=svg.cloneNode(true);out.querySelectorAll('.handle').forEach(h=>h.remove());out.setAttribute('width','1200');out.setAttribute('height','335');const url=URL.createObjectURL(new Blob([out.outerHTML],{type:'image/svg+xml'}));const a=document.createElement('a');a.href=url;a.download='和強路_右半幅標準斷面.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};render();
-</script><script src="section-sketch.js?v=members1"></script><script src="section-plan.js?v=members1"></script><script src="underground.js?v=members1"></script></html>
+</script><script src="section-sketch.js?v=planselect1"></script><script src="section-plan.js?v=planselect1"></script><script src="underground.js?v=planselect1"></script></html>
