@@ -59,11 +59,12 @@
 <label id="bendField" hidden>彎向 <select id="penSide"><option value="1">行進方向左側</option><option value="0">行進方向右側</option></select></label>
 <button id="penFinish" hidden>完成折線</button><button id="penBack" hidden>退回一點</button><button id="penCancel" hidden>取消本筆</button><button id="penDelete" hidden>刪除選取線條</button>
 <button id="componentAction" type="button" hidden>轉為構件</button>
+<button id="componentUngroup" type="button" hidden>解除組合</button>
 <form id="componentEditor" hidden>
   <label>構件名稱 <input id="componentName" type="text" maxlength="60" required placeholder="例如：電纜保護套管"></label>
   <button type="submit">儲存名稱</button><button id="componentCancel" type="button">取消命名</button>
 </form>
-</div><p class="hint" id="penHint" role="status">按住線身拖曳可整條移動，點一下可修改線條參數。</p>
+</div><p class="hint" id="penHint" role="status">點選線身即可移動。按住 Ctrl 或 ⌘ 可多選後組合。</p>
 <div class="canvas" id="ugCanvas"><svg xmlns="http://www.w3.org/2000/svg" id="ugDrawing" aria-label="和強路 X–Y 地下斷面圖"></svg></div>
 <div class="summary"><strong id="ugSelection"></strong><span>單位 m　·　每格 0.20 × 0.20 m</span></div></section>
 <section class="card" id="customComponents" hidden>
@@ -155,4 +156,4 @@ parts[d.i-1][2]=d.left+move;if(d.right!==undefined)parts[d.i][2]=d.right-move;re
 svg.onpointerup=svg.onpointercancel=()=>{if(drag){drag=null;persistSurface();render()}};
 document.querySelector('#reset').onclick=()=>{parts=fresh();persistSurface();render()};
 document.querySelector('#download').onclick=()=>{const out=svg.cloneNode(true);out.querySelectorAll('.handle').forEach(h=>h.remove());out.setAttribute('width','1200');out.setAttribute('height','335');const url=URL.createObjectURL(new Blob([out.outerHTML],{type:'image/svg+xml'}));const a=document.createElement('a');a.href=url;a.download='和強路_右半幅標準斷面.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};render();
-</script><script src="section-sketch.js?v=planselect1"></script><script src="section-plan.js?v=planselect1"></script><script src="underground.js?v=planselect1"></script></html>
+</script><script src="section-sketch.js?v=combine1"></script><script src="section-plan.js?v=combine1"></script><script src="underground.js?v=combine1"></script></html>

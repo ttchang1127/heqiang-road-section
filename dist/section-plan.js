@@ -28,7 +28,7 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
     }
     return {length:data.length,cut:data.cut,spans};
   }
-  let state=defaults(),frame,footprints=[],sketches=[],gesture=null,selection=null;
+  let state=defaults(),frame,footprints=[],groups=new Map(),gesture=null,selection=null;
   function isFormerDefault(plan){
     const previous={E:{start:-9.5,end:-10.5},G:{start:-7.4,end:-8.6},H:{start:-11.5,end:-12.5}};
     return plan.length===20&&plan.cut===-10&&Object.keys(plan.spans).length===3&&
@@ -81,13 +81,13 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
     persist();changed(true);
   };
   function draw(view){
-    frame=view.frame;footprints=view.footprints;sketches=view.sketches;
+    frame=view.frame;footprints=view.footprints;groups=groupSketchComponents(view.sketches);
     const selectedItem=footprints.find(p=>p.id===selection?.item);
-    const selectedShape=sketches.find(s=>s.component?.id&&s.component.id===selection?.component&&s.component.visible);
-    if(selectedShape){
-      const bounds=selectedShape.pts.map(p=>p[0]);
-      find('planSelection').textContent=selectedShape.component.name+'　X '+Math.min(...bounds).toFixed(2)+
-        ' ～ '+Math.max(...bounds).toFixed(2)+' m　Z '+label(selectedShape.z)+' m';
+    const selectedGroup=groups.get(selection?.component);
+    if(selectedGroup?.component.visible){
+      const bounds=selectedGroup.shapes.flatMap(s=>s.pts.map(p=>p[0]));
+      find('planSelection').textContent=selectedGroup.component.name+'　X '+Math.min(...bounds).toFixed(2)+
+        ' ～ '+Math.max(...bounds).toFixed(2)+' m　Z '+label(selectedGroup.shapes[0].z)+' m';
     }else if(selectedItem){
       const {start,end}=spanFor(selectedItem.id);
       find('planSelection').textContent=selectedItem.name+'　中心 X '+selectedItem.x.toFixed(2)+
@@ -144,15 +144,21 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
         'fill="'+p.color+'" font-weight="700" stroke="white" stroke-width="3" paint-order="stroke"');
       art+='</g>';
     }
-    for(const shape of sketches){
-      if(shape.z< -state.length||shape.component?.visible===false)continue;
-      const xs=shape.pts.map(p=>p[0]), start=X(Math.min(...xs)), end=X(Math.max(...xs)), y=Z(shape.z);
-      const member=shape.component;
+    const markers=[
+      ...view.sketches.filter(s=>!s.component).map(s=>[s]),
+      ...Array.from(groups.values(),group=>group.shapes)
+    ];
+    for(const members of markers){
+      const shape=members[0], member=shape.component;
+      if(shape.z< -state.length||member?.visible===false)continue;
+      const xs=members.flatMap(s=>s.pts.map(p=>p[0]));
+      const start=X(Math.min(...xs)), end=X(Math.max(...xs)), y=Z(shape.z);
       const name=member?escapeMarkup(member.name):'斷面線條';
       const color=shape.color??'#9d3d58';
       const componentAttr=member?' data-plan-component="'+member.id+'"':' pointer-events="none"';
+      const selected=member&&member===selectedGroup?.component;
       art+='<g data-plan-sketch="'+shape.z+'"'+componentAttr+'><title>'+name+' · Z '+label(shape.z)+' m</title>'+
-        line(start-3,y,end+3,y,color,'stroke-width="'+(shape===selectedShape?6:3)+'" stroke-dasharray="4 3"')+
+        line(start-3,y,end+3,y,color,'stroke-width="'+(selected?6:3)+'" stroke-dasharray="4 3"')+
         line(start-4,y,end+4,y,'transparent','stroke-width="13"');
       if(member){
         const chars=Array.from(member.name);
@@ -180,17 +186,18 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
     if(!e.isPrimary||e.button!==0||gesture)return;
     const memberId=e.target.closest('[data-plan-component]')?.dataset.planComponent;
     const itemId=e.target.closest('[data-plan-item]')?.dataset.planItem;
-    const shape=memberId&&sketches.find(s=>s.component?.id===memberId);
+    const group=groups.get(memberId);
     const item=itemId&&footprints.find(p=>p.id===itemId);
-    if(!shape&&!item){
+    if(!group&&!item){
       selection=null;
       changed();
       return;
     }
     const pointer={id:e.pointerId,origin:position(e),clientX:e.clientX,clientY:e.clientY};
-    if(shape){
+    if(group){
       selection={component:memberId};
-      gesture={...pointer,shape,originalPoints:shape.pts,originalZ:shape.z};
+      const members=group.shapes.map(shape=>({shape,points:shape.pts,z:shape.z}));
+      gesture={...pointer,members};
     }else{
       selection={item:item.id};
       gesture={...pointer,item,span:spanFor(item.id),explicit:!!state.spans[item.id]};
@@ -206,13 +213,15 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
     if(!g.started&&Math.hypot(e.clientX-g.clientX,e.clientY-g.clientY)<3)return;
     g.started=true;
     const p=position(e), dx=p.x-g.origin.x, dz=p.z-g.origin.z;
-    if(g.shape){
-      const anchor=g.originalPoints[0][0];
+    if(g.members){
+      const anchor=g.members[0].points[0][0];
       const x=snapBox.checked?Math.round((anchor+dx)/snapStepM)*snapStepM:anchor+dx;
-      const z=g.originalZ+dz;
+      const z=g.members[0].z+dz;
       const nextZ=clamp(round(snapBox.checked?Math.round(z/snapStepM)*snapStepM:z),-state.length,0);
-      const points=g.originalPoints.map(([x0,y])=>[Math.round((x0+x-anchor)*1000)/1000,y]);
-      moveComponent(g.shape,points,nextZ);
+      for(const member of g.members){
+        const points=member.points.map(([x0,y])=>[Math.round((x0+x-anchor)*1000)/1000,y]);
+        moveComponent(member.shape,points,nextZ);
+      }
       changed();
       return;
     }
@@ -232,8 +241,10 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
     if(!g||g.id!==e.pointerId)return;
     gesture=null;
     if(!g.started)return;
-    if(g.shape){
-      if(e.type!=='pointerup')moveComponent(g.shape,g.originalPoints,g.originalZ);
+    if(g.members){
+      if(e.type!=='pointerup'){
+        for(const member of g.members)moveComponent(member.shape,member.points,member.z);
+      }
       saveComponents();
       changed();
       return;
