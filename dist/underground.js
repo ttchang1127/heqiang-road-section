@@ -102,10 +102,10 @@
   function snapAxis(value, edges, low, high){
     let closest=value, distance=Infinity;
     for(const offset of edges){
-      const first=Math.ceil((low+offset)*5-1e-8), last=Math.floor((high+offset)*5+1e-8);
+      const first=Math.ceil((low+offset)/snapStepM-1e-8), last=Math.floor((high+offset)/snapStepM+1e-8);
       if(first>last)continue;
-      const tick=Math.max(first,Math.min(last,Math.round((value+offset)*5)));
-      const position=tick/5-offset, error=Math.abs(position-value);
+      const tick=Math.max(first,Math.min(last,Math.round((value+offset)/snapStepM)));
+      const position=tick*snapStepM-offset, error=Math.abs(position-value);
       if(error<distance-1e-9){closest=position;distance=error}
     }
     return Math.round(closest*1000)/1000;
