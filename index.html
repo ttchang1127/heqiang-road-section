@@ -19,7 +19,7 @@
 <div class="summary"><strong id="ugSelection"></strong><span>單位 m　·　每格 0.20 × 0.20 m</span></div></section>
 <section class="card"><div class="heading"><h2>地下構件與尺寸</h2><button id="ugReset">還原地下初始配置</button></div><div class="tablewrap"><table><thead><tr><th>地下構件</th><th>中心距 CL（m）</th><th>頂深（m）</th><th>寬／管徑（m）</th><th>構件高（m）</th><th>底深（m）</th></tr></thead><tbody id="ugRows"></tbody><tfoot><tr><td>F　道路水溝 <a href="#surface">調整地面配置</a></td><td id="ditchCenter"></td><td>0.00</td><td id="ditchWidth"></td><td>0.80</td><td>0.80</td></tr></tfoot></table></div><p id="ugMsg" role="status"></p><p class="hint">中心偏距向右為正，頂深自地面向下量。箱溝以外廓占位，水管以圓形管徑表示。初始位置及頂深為試排；橫向灌溉溝預設從 CL 橫跨至 ROW。道路水溝頂面齊地、深 0.80 m，位置與寬度連動地面配置。吸附時，最近外緣可對齊格線或兩條格線的中點，直接輸入座標可精確定位。</p></section></div></main>
 <script>
-const initial=[['median','中央分隔島',220,'#adc7ad'],['inner','快車道',300,'#647780'],['outer','外側車道',320,'#71858c'],['drain','水溝',80,'#80bcc9'],['green','公設植栽帶',200,'#8bb89c'],['walk','人行道',250,'#d3ba95']];
+const initial=[['median','中央分隔島',220,'#adc7ad'],['inner','快車道',300,'#647780'],['outer','外側車道',320,'#71858c'],['drain','水溝',80,'#80bcc9'],['green','公設植栽帶',180,'#8bb89c'],['walk','人行道',250,'#d3ba95']];
 const fresh=()=>initial.map(v=>v.slice());let parts=fresh(),drag=null;const limit=1350,minWidth=1,svg=document.querySelector('#drawing'),rows=document.querySelector('#rows');const f=v=>(v/100).toFixed(2),lane=p=>p&&['inner','outer'].includes(p[0]);function offsets(){let a=[0];for(const p of parts)a.push(a.at(-1)+p[2]);return a}
 const snapStepCm=10;
 const snapStepM=snapStepCm/100;
