@@ -1,4 +1,4 @@
-function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis}){
+function createSectionPlan({unit,left,ids,changed,selectItem,selectComponent,moveItem,snapAxis}){
   const find=id=>document.getElementById(id);
   const svg=find('planDrawing'), lengthInput=find('planLength'), cutInput=find('sectionZ'), slider=find('sectionSlider');
   const key='heqiang-section-plan-v2';
@@ -64,6 +64,12 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
     if(next===state.cut){syncControls();return}
     state.cut=next;persist();changed();
   }
+  function goTo(z){
+    if(z>=-state.length){setCut(z);return}
+    state.length=Math.ceil(-z*100)/100;
+    state.cut=z;
+    persist();changed(true);
+  }
   cutInput.onchange=()=>setCut(cutInput.valueAsNumber);
   slider.oninput=()=>snapCut(-slider.valueAsNumber);
   snapBox.addEventListener('change',syncControls);
@@ -126,11 +132,22 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
       art+='</g>';
     }
     for(const shape of view.sketches){
-      if(shape.z< -state.length)continue;
+      if(shape.z< -state.length||shape.component?.visible===false)continue;
       const xs=shape.pts.map(p=>p[0]), start=X(Math.min(...xs)), end=X(Math.max(...xs)), y=Z(shape.z);
-      art+='<g data-plan-sketch="'+shape.z+'"><title>斷面線條 · Z '+label(shape.z)+' m</title>'+
-        line(start-3,y,end+3,y,shape.color??'#9d3d58','stroke-width="3" stroke-dasharray="4 3"')+
-        line(start-4,y,end+4,y,'transparent','stroke-width="13"')+'</g>';
+      const member=shape.component;
+      const name=member?escapeMarkup(member.name):'斷面線條';
+      const color=shape.color??'#9d3d58';
+      const componentAttr=member?' data-plan-component="'+member.id+'"':'';
+      art+='<g data-plan-sketch="'+shape.z+'"'+componentAttr+'><title>'+name+' · Z '+label(shape.z)+' m</title>'+
+        line(start-3,y,end+3,y,color,'stroke-width="3" stroke-dasharray="4 3"')+
+        line(start-4,y,end+4,y,'transparent','stroke-width="13"');
+      if(member){
+        const chars=Array.from(member.name);
+        const short=chars.length>18?escapeMarkup(chars.slice(0,18).join('')+'…'):name;
+        art+=txt((start+end)/2,Math.max(top+12,y-7),short,12,
+          'fill="'+color+'" font-weight="700" stroke="white" stroke-width="3" paint-order="stroke"');
+      }
+      art+='</g>';
     }
     const y=cutY;
     art+='<g data-cut><title>剖切 Z '+label(state.cut)+' m</title>'+
@@ -151,7 +168,8 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
     if(!e.isPrimary||e.button!==0||gesture)return;
     const mark=e.target.closest('[data-plan-sketch]');
     if(mark){
-      setCut(Number(mark.dataset.planSketch));
+      if(mark.dataset.planComponent)selectComponent(mark.dataset.planComponent);
+      else setCut(Number(mark.dataset.planSketch));
       return;
     }
     const origin=position(e);
@@ -217,7 +235,7 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,snapAxis})
     link.href=url;link.download='和強路_平面配置.svg';link.click();
     setTimeout(()=>URL.revokeObjectURL(url),2000);
   };
-  return {draw,read,replace,defaults,spanFor,includes,updateSpan,
+  return {draw,read,replace,defaults,spanFor,includes,updateSpan,goTo,
     get state(){return state},
     get dragging(){return Boolean(gesture?.item)}
   };

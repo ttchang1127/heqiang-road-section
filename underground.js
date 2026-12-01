@@ -77,6 +77,7 @@
   const unit=62, ground=83, left=68, bottom=ground+5*unit;
   const plan=createSectionPlan({
     unit,left,ids:form.map(p=>p.id),snapAxis,selectItem:select,
+    selectComponent(id){sketch.selectComponent(id)},
     moveItem(id,x){items.find(p=>p.id===id).x=x},
     changed(refreshTable,saveUtilities){
       if(saveUtilities)persist();
@@ -85,7 +86,7 @@
     }
   });
   const sketch=createSectionSketch({
-    plot, unit, redraw:draw,
+    plot, unit, redraw:draw,navigateTo:plan.goTo,
     toWorld(e){const pt=coords(e);return [(pt.x-left)/unit+frame.lo,(pt.y-ground)/unit]},
     inFrame(x){return x>=frame.lo && x<=frame.hi}
   });

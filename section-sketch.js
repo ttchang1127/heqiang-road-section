@@ -1,8 +1,27 @@
-function createSectionSketch({plot,redraw,toWorld,inFrame}){
+function createSectionSketch({plot,redraw,toWorld,inFrame,navigateTo}){
   const el=id=>document.getElementById(id);
   const mode=el('penMode'),width=el('penWidth'),radius=el('penRadius'),side=el('penSide'),hint=el('penHint');
   const color=el('penColor'), preview=el('penColorPreview');
   const defaultStroke='#9d3d58';
+  const action=el('componentAction'), editor=el('componentEditor'), nameField=el('componentName'), registry=el('customRows');
+  function cleanName(value){
+    if(typeof value!=='string')return null;
+    const name=value.trim();
+    return name&&name.length<=60&&!/[\u0000-\u001f\u007f]/.test(name)?name:null;
+  }
+  function readComponent(data){
+    if(typeof data?.id!=='string'||!(/^[a-f0-9]{24}$/.test(data.id))||typeof data.visible!=='boolean')return null;
+    const name=cleanName(data.name);
+    return name?{id:data.id,name,visible:data.visible}:null;
+  }
+  function newComponentId(){
+    return Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  function shapeType(s){return s.kind==='arc'?'圓弧':s.pts.length===2?'直線':'折線'}
+  function shortName(name){
+    const chars=Array.from(name);
+    return escapeMarkup(chars.length>18?chars.slice(0,18).join('')+'…':name);
+  }
   color.innerHTML=colorOptions();
   function showColor(value=''){
     color.value=value;
@@ -38,12 +57,19 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
       if(s.pts.length!==2||![0,1].includes(s.sweep))return null;
       shape.r=s.r;shape.sweep=s.sweep;
     }
+    if(s.component!==undefined){
+      const member=readComponent(s.component);
+      if(!member)return null;
+      shape.component=member;
+    }
     return problem(shape)?null:shape;
   }
   function readShapes(data){
     if(!Array.isArray(data))return null;
     const restored=data.map(readShape);
-    return restored.includes(null)?null:restored;
+    if(restored.includes(null))return null;
+    const ids=restored.filter(s=>s.component).map(s=>s.component.id);
+    return new Set(ids).size===ids.length?restored:null;
   }
   try{
     const saved=JSON.parse(localStorage.getItem(storeKey));
@@ -60,13 +86,18 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     return shape;
   }
   function controls(message){
-    const kind=mode.value==='move'?shapes[selected]?.kind:mode.value;
+    const current=mode.value==='move'?shapes[selected]:null;
+    const kind=current?.kind??mode.value;
+    action.hidden=!current||!editor.hidden;
+    action.textContent=current?.component?'重新命名':'轉為構件';
+    for(const row of registry.rows)row.classList.toggle('selected',row.dataset.member===current?.component?.id);
     el('radField').hidden=el('bendField').hidden=kind!=='arc';
     el('penFinish').hidden=mode.value!=='line';el('penFinish').disabled=points.length<2;
     el('penBack').hidden=el('penCancel').hidden=!points.length;
-    el('penDelete').hidden=selected<0;
+    el('penDelete').hidden=!current;
+    el('penDelete').textContent=current?.component?'刪除選取構件':'刪除選取線條';
     plot.classList.toggle('sketching',mode.value!=='move');
-    hint.textContent=message||(mode.value==='line'?'依序點選起點與轉折點，再按「完成折線」。兩點即可畫直線。':mode.value==='arc'?(points.length?'點選圓弧終點。':'設定中心線半徑 R 及彎向，再點選起點。'):selected>=0?'已選取線條。按住線身可整條移動，也可修改參數或刪除。':'按住線身拖曳可整條移動，點一下可修改線條參數。');
+    hint.textContent=message||(mode.value==='line'?'依序點選起點與轉折點，再按「完成折線」。兩點即可畫直線。':mode.value==='arc'?(points.length?'點選圓弧終點。':'設定中心線半徑 R 及彎向，再點選起點。'):current?.component?'已選取構件「'+current.component.name+'」。可調整線色、線寬及位置。':current?'已選取線條。可以移動、修改參數或轉為構件。':'按住線身拖曳可整條移動，點一下可修改線條參數。');
   }
   function path(s,draft=false){
     if(s.pts.length<2||problem(s))return '';
@@ -76,8 +107,18 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   }
   function paint(){
     const g=plot.querySelector('.sketch-layer');if(!g)return;
-    let art=shapes.map((s,i)=>s.z===sectionZ?'<g data-shape="'+i+'"><title>'+(s.kind==='arc'?'圓弧 R '+s.r+' m':'折線')+' · 線寬 '+s.width+' m</title>'+path(s)+'</g>':'').join('');
-    const marks=selected>=0?shapes[selected].pts:points;
+    const art=shapes.map((s,i)=>{
+      if(s.z!==sectionZ||s.component?.visible===false)return '';
+      const title=(s.component?escapeMarkup(s.component.name)+' · ':'')+
+        (s.kind==='arc'?'圓弧 R '+s.r+' m':shapeType(s))+' · 線寬 '+s.width+' m';
+      const [x,y]=s.pts[0];
+      const name=s.component?txt(x+.1,Math.max(.23,y-.16),shortName(s.component.name),.20,
+        'text-anchor="start" pointer-events="none" font-weight="700" fill="'+(s.color??defaultStroke)+
+        '" stroke="white" stroke-width=".052" paint-order="stroke"'):'';
+      return '<g data-shape="'+i+'"><title>'+title+'</title>'+path(s)+name+'</g>';
+    }).join('');
+    const current=shapes[selected];
+    const marks=current&&current.component?.visible!==false?current.pts:points;
     let draft='';
     if(points.length){
       const pts=hover&&!same(hover,points.at(-1))?[...points,hover]:points;
@@ -86,6 +127,71 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     for(const p of marks)draft+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r=".062" fill="white" stroke="#88324d" stroke-width=".026"/>';
     g.innerHTML=art+'<g data-draft="" pointer-events="none">'+draft+'</g>';
   }
+  function renderComponents(){
+    const members=shapes.filter(s=>s.component);
+    el('customComponents').hidden=!members.length;
+    registry.innerHTML=members.map(s=>{
+      const {id,name,visible}=s.component;
+      const safeName=escapeMarkup(name);
+      return '<tr data-member="'+id+'"><td><input data-member-name type="text" value="'+safeName+
+        '" maxlength="60" aria-label="自繪構件名稱"></td><td>'+shapeType(s)+'</td><td>'+s.z.toFixed(2)+
+        '</td><td><input type="checkbox" data-member-visible aria-label="顯示 '+safeName+'" '+(visible?'checked':'')+
+        '></td><td><button type="button" data-member-locate>定位／編輯</button></td></tr>';
+    }).join('');
+  }
+  function closeNameEditor(){editor.hidden=true;nameField.value='';nameField.setCustomValidity('')}
+  function selectShape(index){
+    if(index!==selected)closeNameEditor();
+    selected=index;
+    const shape=shapes[index];
+    if(!shape)return;
+    width.value=shape.width;showColor(shape.color);
+    if(shape.kind==='arc'){radius.value=shape.r;side.value=shape.sweep}
+  }
+  function selectComponent(id,scroll=false){
+    const index=shapes.findIndex(s=>s.component?.id===id);
+    if(index<0)return;
+    navigateTo(shapes[index].z);
+    mode.value='move';clearDraft();selectShape(index);controls();paint();
+    if(scroll)plot.scrollIntoView({block:'nearest'});
+  }
+  action.onclick=()=>{
+    nameField.value=shapes[selected]?.component?.name??'';
+    editor.hidden=false;controls();nameField.focus();nameField.select();
+  };
+  el('componentCancel').onclick=()=>{closeNameEditor();controls();action.focus()};
+  nameField.oninput=()=>nameField.setCustomValidity('');
+  editor.onsubmit=e=>{
+    e.preventDefault();
+    const shape=shapes[selected], name=cleanName(nameField.value);
+    if(!shape)return;
+    if(!name){
+      nameField.setCustomValidity('請輸入有效的構件名稱。');
+      nameField.reportValidity();
+      return;
+    }
+    if(shape.component)shape.component.name=name;
+    else shape.component={id:newComponentId(),name,visible:true};
+    closeNameEditor();persist();renderComponents();controls('已儲存構件「'+name+'」。');redraw();
+    action.focus();
+  };
+  registry.onclick=e=>{
+    if(e.target.matches('[data-member-locate]'))selectComponent(e.target.closest('tr').dataset.member,true);
+  };
+  registry.onchange=e=>{
+    const row=e.target.closest('tr');
+    const member=shapes.find(s=>s.component?.id===row?.dataset.member)?.component;
+    if(!member)return;
+    if(e.target.matches('[data-member-name]')){
+      const name=cleanName(e.target.value);
+      if(!name){e.target.value=member.name;controls('請輸入有效的構件名稱。');return}
+      member.name=name;e.target.value=name;
+      row.querySelector('[data-member-visible]').setAttribute('aria-label','顯示 '+name);
+    }else if(e.target.matches('[data-member-visible]')){
+      member.visible=e.target.checked;
+    }
+    persist();controls();redraw();
+  };
   function clearDraft(){points=[];hover=null}
   function finish(s){
     const error=problem(s);if(error){controls(error);return}
@@ -101,14 +207,12 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     if(e.button!==0)return false;
     if(mode.value==='move'){
       const target=e.target.closest('[data-shape]');
-      selected=target?Number(target.dataset.shape):-1;
+      selectShape(target?Number(target.dataset.shape):-1);
       if(target){
         const s=shapes[selected],bounds=target.querySelector('path').getBBox();
         translation={id:e.pointerId,shape:s,original:s.pts,origin:toWorld(e),client:[e.clientX,e.clientY],started:false,
           minDy:Math.min(0,-bounds.y),maxDy:Math.max(0,5-bounds.y-bounds.height)};
         e.preventDefault();plot.setPointerCapture(e.pointerId);
-        width.value=s.width;showColor(s.color);
-        if(s.kind==='arc'){radius.value=s.r;side.value=s.sweep}
       }
       controls();paint();return Boolean(target);
     }
@@ -146,24 +250,26 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     redraw();return true;
   }
   plot.addEventListener('lostpointercapture',pointerEnd);
-  mode.onchange=()=>{clearDraft();selected=-1;controls();paint()};
+  mode.onchange=()=>{clearDraft();selectShape(-1);controls();paint()};
   el('penFinish').onclick=()=>{if(points.length>=2)finish(make('line',points))};
   el('penBack').onclick=()=>{points.pop();hover=null;controls();paint()};
   el('penCancel').onclick=()=>{clearDraft();controls();paint()};
-  el('penDelete').onclick=()=>{if(selected>=0){shapes.splice(selected,1);selected=-1;persist();controls();redraw()}};
+  el('penDelete').onclick=()=>{if(selected>=0){shapes.splice(selected,1);selectShape(-1);persist();renderComponents();controls();redraw()}};
   for(const field of [width,radius,side,color])field.onchange=()=>{
     showColor(color.value);
     if(selected<0){controls(problem(make(mode.value,points)));paint();return}
     const prior=shapes[selected],s=make(prior.kind,prior.pts),msg=problem(s);
     if(msg){width.value=prior.width;showColor(prior.color);if(prior.kind==='arc')radius.value=prior.r;controls(msg);return}
+    if(prior.component)s.component=prior.component;
     shapes[selected]=s;persist();controls();redraw();
   };
   plot.addEventListener('pointerleave',()=>{if(hover){hover=null;paint()}});
-  controls();
+  renderComponents();controls();
   // Preserve the visible span of saved sketches if a utility that extended the scene moves away.
   function extent(sign){
     let value=-Infinity;
     for(const s of shapes){
+      if(s.component?.visible===false)continue;
       const margin=s.width/2+(s.kind==='arc'?chord(...s.pts)/2:0);
       for(const p of s.pts)value=Math.max(value,sign*p[0]+margin);
     }
@@ -171,19 +277,19 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   }
   function setSection(z){
     if(z===sectionZ)return;
-    sectionZ=z;selected=-1;
+    sectionZ=z;selectShape(-1);
     const hadDraft=points.length>0;
     clearDraft();
     controls(hadDraft?'已切換剖切位置，請在此位置重新點選起點。':undefined);
   }
   function replaceShapes(restored){
     shapes=restored;
-    selected=-1;clearDraft();
+    selectShape(-1);clearDraft();
     mode.value='move';
-    controls();persist();
+    renderComponents();controls();persist();
   }
   return {
-    paint,pointerDown,pointerMove,pointerEnd,readShapes,replaceShapes,setSection,
+    paint,pointerDown,pointerMove,pointerEnd,readShapes,replaceShapes,setSection,selectComponent,
     get shapes(){return shapes},
     get minX(){return extent(-1)},
     get maxX(){return extent(1)}
