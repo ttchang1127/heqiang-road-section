@@ -10,7 +10,7 @@ const surfaceColors={
   median:'#c5d8b0', inner:'#c9cdd1', outer:'#c9cdd1', green:'#c5d8b0', walk:'#eee8db'
 };
 const viewDirections={
-  oblique:[.80,.78,1], top:[0,1,.0001], front:[0,.075,1]
+  oblique:[.80,.78,1], top:[0,1,.0001], front:[0,0,1]
 };
 
 function linePoints(sketch){
@@ -54,6 +54,9 @@ function createRoad3D({changeCut,changeVisibility}){
   scene.add(sun);
 
   const world=new Group();
+  // Map road station -Z to positive render Z so the section looks toward +Z
+  // with X on screen right, and the top preset reads 0 to -Z downward.
+  world.scale.z=-1;
   scene.add(world);
   let model,bounds,builtKey,layerKey,layers=[],cameraReady=false, frameQueued=false, selectedId=null;
   const raycaster=new Raycaster(), pointer=new Vector2();
@@ -79,11 +82,11 @@ function createRoad3D({changeCut,changeVisibility}){
     for(const material of materials)material.dispose();
   }
   function clearOrCap(start,end){
-    const face=mode.value==='cut'?Math.min(start,model.cut):start;
-    const clippedEnd=Math.max(-model.length,end);
-    if(face<clippedEnd-1e-8)return null;
-    return {z:(face+clippedEnd)/2,l:Math.max(.012,face-clippedEnd),start:face,end:clippedEnd};
+    const clippedEnd=Math.max(-model.length,end,mode.value==='cut'?model.cut:-Infinity);
+    if(start<clippedEnd-1e-8)return null;
+    return {z:(start+clippedEnd)/2,l:Math.max(.012,start-clippedEnd),start,end:clippedEnd};
   }
+  function frontSection(){return mode.value==='cut'&&preset.value==='front'}
 
   function outlined(geometry,position,color,objectInfo,opacity=1,contour=true){
     const material=new MeshLambertMaterial({
@@ -149,6 +152,7 @@ function createRoad3D({changeCut,changeVisibility}){
     }
   }
   function utility(p){
+    if(frontSection()&&(p.start<model.cut||p.end>model.cut))return;
     const span=clearOrCap(p.start,p.end);
     if(!span)return;
     const detail=(p.pipe?'Ø '+p.w.toFixed(2):'寬 '+p.w.toFixed(2)+' × 高 '+p.h.toFixed(2))+
@@ -171,7 +175,7 @@ function createRoad3D({changeCut,changeVisibility}){
   }
   function sketchFaces(s){
     if((s.component?s.component.visible===false:!model.showSketches)||s.z< -model.length||s.z>0||
-       (mode.value==='cut'&&s.z>model.cut))return;
+       (mode.value==='cut'&&s.z<model.cut)||(frontSection()&&s.z!==model.cut))return;
     const points=linePoints(s), tint=s.color??'#9d3d58';
     const name=s.component?.name??(s.kind==='arc'?'自繪圓弧':'自繪線條');
     const info={id:s.component?.id??s,name,
@@ -179,7 +183,7 @@ function createRoad3D({changeCut,changeVisibility}){
     const material=new MeshBasicMaterial({color:tint,side:DoubleSide});
     function add(geometry,x,y,angle=0){
       const mesh=new Mesh(geometry,material);
-      mesh.position.set(x,-y,s.z+.001);
+      mesh.position.set(x,-y,s.z-.001);
       mesh.rotation.z=angle;
       mesh.userData.info=info;
       world.add(mesh);
@@ -202,12 +206,12 @@ function createRoad3D({changeCut,changeVisibility}){
       lines.push(new Vector3(...corner),new Vector3(corner[0],0,corner[2]));
     }
     if(mode.value==='cut'){
-      const z=span.start;
+      const z=span.end;
       lines.push(new Vector3(0,0,z),new Vector3(model.row,0,z));
       const plane=new Mesh(new PlaneGeometry(model.row,5),new MeshBasicMaterial({
         color:'#a9c8c2',side:DoubleSide,transparent:true,opacity:.09,depthWrite:false
       }));
-      plane.position.set(model.row/2,-2.5,z+.007);
+      plane.position.set(model.row/2,-2.5,z-.007);
       world.add(plane);
     }
     world.add(new LineSegments(new BufferGeometry().setFromPoints(lines),
@@ -254,7 +258,7 @@ function createRoad3D({changeCut,changeVisibility}){
   }
   function fit(){
     const scale=Math.max(bounds.w,bounds.l,6);
-    controls.target.set(bounds.x,mode.value==='surface'?0:-2.1,-bounds.l/2);
+    controls.target.set(bounds.x,mode.value==='surface'?0:-2.1,bounds.l/2);
     camera.position.copy(new Vector3(...viewDirections[preset.value]).normalize().multiplyScalar(scale*1.75).add(controls.target));
     camera.far=Math.max(1000,scale*6);
     camera.zoom=Math.min(1.46,Math.max(1,stage.clientWidth/Math.max(1,stage.clientHeight)*.84));
@@ -347,7 +351,7 @@ function createRoad3D({changeCut,changeVisibility}){
     find('sceneExtent').textContent='沿道路 '+model.length.toFixed(2)+' m · 剖切 Z＝'+model.cut.toFixed(2)+' m';
     cutNumber.min=-model.length;cutNumber.value=model.cut.toFixed(2);
     cutSlider.max=model.length;cutSlider.step=model.snap?.1:.01;cutSlider.value=-model.cut;
-    const key=JSON.stringify([mode.value,model.bands,model.facilities,model.sketches,model.showSketches,model.length,inCut?model.cut:null]);
+    const key=JSON.stringify([mode.value,model.bands,model.facilities,model.sketches,model.showSketches,model.length,inCut?model.cut:null,frontSection()]);
     if(key!==builtKey){
       build();
       builtKey=key;
@@ -366,7 +370,11 @@ function createRoad3D({changeCut,changeVisibility}){
     if(!model)return;
     updateModeTarget();setModel(model);
   };
-  preset.onchange=()=>{if(model)fit()};
+  preset.onchange=()=>{
+    if(!model)return;
+    if(preset.value==='front')mode.value='cut';
+    setModel(model);fit();
+  };
   find('sceneFit').onclick=()=>{if(model)fit()};
   cutSlider.oninput=()=>{if(model)changeCut(-cutSlider.valueAsNumber)};
   cutNumber.onchange=()=>{
