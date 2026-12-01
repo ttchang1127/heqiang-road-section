@@ -438,7 +438,7 @@
     if(roadScene){updateScene();return}
     if(sceneLoading)return;
     const script=document.createElement('script');
-    script.src='road-3d.js?v=scene2';
+    script.src='road-3d.js?v=scene3';
     sceneLoading=true;
     function fail(){
       sceneLoading=false;

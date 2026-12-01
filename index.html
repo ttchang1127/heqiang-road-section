@@ -103,7 +103,7 @@
   <div class="heading"><div><h2>3D 模擬</h2><p>和強路右半幅 · <span id="sceneExtent">沿道路 5.00 m</span></p></div></div>
   <div class="scene-toolbar">
     <label>顯示 <select id="sceneMode"><option value="all">地上＋地下</option><option value="surface">地面</option><option value="underground">地下透視</option><option value="cut">Z 剖切</option></select></label>
-    <label>視角 <select id="sceneCamera"><option value="oblique">斜俯視</option><option value="top">俯視</option><option value="front">沿線看斷面</option></select></label>
+    <label>視角 <select id="sceneCamera"><option value="oblique">斜俯視</option><option value="top">俯視（同平面方向）</option><option value="front">斷面正視（−Z → +Z）</option></select></label>
     <button type="button" id="sceneFit">重設視角</button>
     <label id="sceneCutControls" hidden>剖切 Z（m） <input id="sceneCutValue" type="number" step="0.01" max="0"></label>
     <input id="sceneCutSlider" type="range" min="0" max="5" step="0.01" aria-label="3D 剖切位置" hidden>
@@ -116,7 +116,7 @@
       <div id="sceneLayers"></div>
     </aside>
   </div>
-  <div class="summary scene-details"><strong id="sceneSelection">點選構件查看尺寸</strong><span>X 橫向 · Y 向上 · Z 沿道路往負向</span></div>
+  <div class="summary scene-details"><strong id="sceneSelection">點選構件查看尺寸</strong><span>斷面正視 X 向右、Y 向上 · 俯視 X 向右、Z 往下遞減</span></div>
   <div class="scene-key" aria-label="地面配色">
     <span><i class="swatch" style="background:#c9cdd1"></i>車道</span><span><i class="swatch" style="background:#eee8db"></i>人行道</span><span><i class="swatch" style="background:#c5d8b0"></i>植栽帶、分隔島</span>
   </div>
@@ -206,4 +206,4 @@ parts[d.i-1][2]=d.left+move;if(d.right!==undefined)parts[d.i][2]=d.right-move;re
 svg.onpointerup=svg.onpointercancel=()=>{if(drag){drag=null;persistSurface();render()}};
 document.querySelector('#reset').onclick=()=>{parts=fresh();persistSurface();render()};
 document.querySelector('#download').onclick=()=>{const out=svg.cloneNode(true);out.querySelectorAll('.handle').forEach(h=>h.remove());out.setAttribute('width','1200');out.setAttribute('height','335');const url=URL.createObjectURL(new Blob([out.outerHTML],{type:'image/svg+xml'}));const a=document.createElement('a');a.href=url;a.download='和強路_右半幅標準斷面.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};render();
-</script><script src="section-sketch.js?v=scene2"></script><script src="section-plan.js?v=planedges1"></script><script src="underground.js?v=scene2"></script></html>
+</script><script src="section-sketch.js?v=scene2"></script><script src="section-plan.js?v=planedges1"></script><script src="underground.js?v=scene3"></script></html>
