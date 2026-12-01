@@ -7,14 +7,15 @@
 #fileStatus{margin:0 0 14px;color:#235e5b}
 #fileStatus.error{color:#9e401c}
 #ugObjects .visibility-cell{text-align:center;min-width:4.3em}
-#ugObjects .visibility-cell input{width:18px;height:18px;accent-color:#116c68;cursor:pointer}
-@media print{#fileStatus,#ugObjects .visibility-cell{display:none}}
+#surfaceDitch,#ugObjects .visibility-cell input{width:18px;height:18px;accent-color:#116c68;cursor:pointer}
+#showDitchControl{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+@media print{#fileStatus,#ugObjects .visibility-cell,#showDitchControl{display:none}}
 </style><main><header><div><h1>和強路標準斷面</h1><p>西往東看 · 右半幅（南側） · 由道路中心向路權線量測</p></div><div class="tools">
 <button id="saveLayout" type="button">儲存配置</button>
 <button id="loadLayout" type="button" title="載入後會套用檔案內的配置">載入配置</button>
 <input id="layoutFile" type="file" accept=".json,application/json" aria-label="選擇配置 JSON 檔" hidden>
 <button id="download">下載斷面 SVG</button><button onclick="window.print()">列印圖面</button></div></header><p id="fileStatus" role="status" hidden></p>
-<label class="snap-pref"><input type="checkbox" id="snapEdges"> 每 0.10 m 吸附（含半格）</label><nav class="viewtabs" aria-label="選擇斷面"><a href="#surface">地面配置</a><a href="#underground">地下配置</a></nav><div id="surface"><section class="card"><div class="heading"><h2>地面水平配置</h2><span>半幅路權 13.50 m</span></div><div class="canvas"><svg id="drawing" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 335" aria-label="和強路右半幅水平尺寸及構件配置"></svg></div><div class="summary" aria-live="polite"><strong id="total"></strong><strong id="balance"></strong></div><p class="hint">拖曳圖下方的青色界線把手可調整相鄰兩帶；拖曳最右把手可改變配置總寬。僅水平方向按比例繪製。</p></section>
+<label class="snap-pref"><input type="checkbox" id="snapEdges"> 每 0.10 m 吸附（含半格）</label><nav class="viewtabs" aria-label="選擇斷面"><a href="#surface">地面配置</a><a href="#underground">地下配置</a></nav><div id="surface"><section class="card"><div class="heading"><h2>地面水平配置</h2><label id="showDitchControl"><input id="surfaceDitch" type="checkbox" checked> 顯示道路水溝</label><span>半幅路權 13.50 m</span></div><div class="canvas"><svg id="drawing" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 335" aria-label="和強路右半幅水平尺寸及構件配置"></svg></div><div class="summary" aria-live="polite"><strong id="total"></strong><strong id="balance"></strong></div><p class="hint">拖曳圖下方的青色界線把手可調整相鄰兩帶；拖曳最右把手可改變配置總寬。僅水平方向按比例繪製。</p></section>
 <section class="card" id="editor"><div class="heading"><h2>構件與尺寸</h2><button id="reset">還原原始配置</button></div><div class="tablewrap"><table><thead><tr><th>地面構件</th><th>起點（m）</th><th>終點（m）</th><th>水平寬（m）</th><th>移動構件</th></tr></thead><tbody id="rows"></tbody></table></div><p class="hint">車道起訖以標線中心定位，線寬已含在配置內。修改單項寬度時，外側構件隨之平移。</p></section></div>
 <div id="underground" hidden>
 <section class="card"><div class="heading"><div><h2>地下設施配置</h2><p>拖曳構件調整位置；下表可精確輸入中心偏距、頂深及外形尺寸。</p></div><button id="ugDownload">下載地下斷面 SVG</button></div>
@@ -32,7 +33,7 @@
 const initial=[['median','中央分隔島',220,'#adc7ad'],['inner','快車道',300,'#647780'],['outer','外側車道',320,'#71858c'],['drain','水溝',80,'#80bcc9'],['green','公設植栽帶',180,'#8bb89c'],['walk','人行道',250,'#d3ba95']];
 const surfaceKey='heqiang-surface-layout-v1';
 const fresh=()=>initial.map(v=>v.slice());
-let parts=fresh(),drag=null;
+let parts=fresh(),drag=null,showDitch=true;
 const limit=1350,minWidth=1,svg=document.querySelector('#drawing'),rows=document.querySelector('#rows');
 const f=v=>(v/100).toFixed(2),lane=p=>p&&['inner','outer'].includes(p[0]);
 function offsets(){
@@ -69,8 +70,8 @@ function render(table=true){const a=offsets(),total=a.at(-1),delta=total-limit;i
 function dim(v,w,y,label,col){const s=x(v),e=x(w);return line(s,y,e,y,col)+line(s-3,y+5,s+3,y-5,col)+line(e-3,y+5,e+3,y-5,col)+txt((s+e)/2,y-8,label,17,'fill="'+col+'" font-weight="600"')}
 g+=dim(0,limit,42,'右半幅路權 13.50 m','#215f63')+dim(0,total,86,'配置總寬 '+f(total)+' m','#435c68');
 for(let i=0;i<a.length;i++)g+=line(x(a[i]),108,x(a[i]),181,'#acbabb','stroke-dasharray="3 3"');
-for(let i=0;i<parts.length;i++){const [id,name,w,col]=parts[i],s=x(a[i]),e=x(a[i+1]),m=(s+e)/2;g+=dim(a[i],a[i+1],129,f(w),'#344d54');if(e-s>33)g+=txt(m,165,name,e-s>88?18:14);let y=lane(parts[i])?207:198;
-if(id==='drain'){g+='<path d="M'+s+' 207 V246 H'+e+' V207 Z" fill="'+col+'" stroke="#627e82"/><path d="M'+(s+(e-s)*.16)+' 207 V237 H'+(e-(e-s)*.16)+' V207" fill="#edf7fa" stroke="#627e82"/>'+line(s,207,e,207,'#456972','stroke-dasharray="4 3"')}
+for(let i=0;i<parts.length;i++){const [id,name,w,col]=parts[i],s=x(a[i]),e=x(a[i+1]),m=(s+e)/2;g+=dim(a[i],a[i+1],129,f(w),'#344d54');if(id==='drain'&&!showDitch)continue;if(e-s>33)g+=txt(m,165,name,e-s>88?18:14);let y=lane(parts[i])?207:198;
+if(id==='drain'){g+='<g data-surface-ditch="F"><path d="M'+s+' 207 V246 H'+e+' V207 Z" fill="'+col+'" stroke="#627e82"/><path d="M'+(s+(e-s)*.16)+' 207 V237 H'+(e-(e-s)*.16)+' V207" fill="#edf7fa" stroke="#627e82"/>'+line(s,207,e,207,'#456972','stroke-dasharray="4 3"')+'</g>'}
 else{g+='<rect x="'+s+'" y="'+y+'" width="'+(e-s)+'" height="'+(246-y)+'" fill="'+col+'" stroke="#5b7171"/>';if((id==='median'||id==='green')&&e-s>36){for(let k=s+14;k<e-12;k+=25)g+='<path d="M'+(k-5)+' 197 l5 -9 l2 9 l4 -6" stroke="#548062" fill="none"/>'}if(id==='walk')for(let k=s+15;k<e;k+=27)g+=line(k,y,k-4,y+7,'#9e896e')}
 }g+='<rect x="'+L+'" y="247" width="'+(x(total)-L)+'" height="10" fill="url(#soil)"/>';
 for(let j=0;j<a.length;j++){const s=x(a[j]);if(lane(parts[j-1])||lane(parts[j])){g+=line(s,183,s,207,'#354c57','stroke-dasharray="3 2"')+'<circle cx="'+s+'" cy="207" r="3.5" fill="white" stroke="#354c57"/>'}
@@ -93,4 +94,4 @@ parts[d.i-1][2]=d.left+move;if(d.right!==undefined)parts[d.i][2]=d.right-move;re
 svg.onpointerup=svg.onpointercancel=()=>{if(drag){drag=null;persistSurface();render()}};
 document.querySelector('#reset').onclick=()=>{parts=fresh();persistSurface();render()};
 document.querySelector('#download').onclick=()=>{const out=svg.cloneNode(true);out.querySelectorAll('.handle').forEach(h=>h.remove());out.setAttribute('width','1200');out.setAttribute('height','335');const url=URL.createObjectURL(new Blob([out.outerHTML],{type:'image/svg+xml'}));const a=document.createElement('a');a.href=url;a.download='和強路_右半幅標準斷面.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};render();
-</script><script src="section-sketch.js?v=layout1"></script><script src="underground.js?v=layout1"></script></html>
+</script><script src="section-sketch.js?v=layout1"></script><script src="underground.js?v=wells2"></script></html>
