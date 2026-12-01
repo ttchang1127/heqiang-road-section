@@ -91,7 +91,7 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
     }else if(selectedItem){
       const {start,end}=spanFor(selectedItem.id);
       find('planSelection').textContent=selectedItem.name+'　中心 X '+selectedItem.x.toFixed(2)+
-        ' m　Z '+label(start)+' ～ '+label(end)+' m';
+        ' m　Z '+label(start)+' ～ '+label(end)+' m　寬 '+selectedItem.w.toFixed(2)+' m × 長 '+(start-end).toFixed(2)+' m';
     }else{
       find('planSelection').textContent='點選平面圖上的構件';
     }
@@ -108,7 +108,11 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
     art+='<rect data-plan-background x="'+left+'" y="'+top+'" width="'+span+'" height="'+(bottom-top)+'" fill="#f4f7f7" stroke="#a9c2c4"/>';
     for(const band of view.bands){
       const x=X(band.start), w=band.width*unit;
-      art+='<rect x="'+x+'" y="'+top+'" width="'+w+'" height="'+(bottom-top)+'" fill="'+band.color+'" fill-opacity="'+(band.id==='drain'?'.40':'.20')+'" stroke="#b2c6c6" pointer-events="none"><title>'+band.name+'</title></rect>';
+      if(band.id==='drain'){
+        if(w>38)art+=txt(x+w/2,60,band.name,12);
+        continue;
+      }
+      art+='<rect x="'+x+'" y="'+top+'" width="'+w+'" height="'+(bottom-top)+'" fill="'+band.color+'" fill-opacity=".20" stroke="#b2c6c6" pointer-events="none"><title>'+band.name+'</title></rect>';
       if(w>38)art+=txt(x+w/2,60,band.name,w>95?15:12);
     }
     art+='<rect x="'+left+'" y="'+top+'" width="'+span+'" height="'+(bottom-top)+
@@ -142,7 +146,40 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
       const labelX=w>=20?x:x+w/2+9;
       art+=txt(labelX,h>=25?y+17:Math.max(top+12,y-5),p.id,14,
         'fill="'+p.color+'" font-weight="700" stroke="white" stroke-width="3" paint-order="stroke"');
+      const x0=x-w/2, x1=x+w/2, y1=y+h;
+      const edges=[
+        ['x-left',x0,y,x0,y1,!p.lockedLeft],
+        ['x-right',x1,y,x1,y1,!p.lockedRight],
+        ['z-start',x0,y,x1,y,true],
+        ['z-end',x0,y1,x1,y1,end>=-state.length]
+      ];
+      for(const [edge,xA,yA,xB,yB,enabled] of edges){
+        if(!enabled)continue;
+        const hit=Math.max(1,Math.min(10,edge.startsWith('x')?w*.43:h*.43));
+        art+=line(xA,yA,xB,yB,'transparent','data-plan-edge="'+edge+'" stroke-width="'+hit+'"');
+        if(selection?.resize&&p===selectedItem){
+          art+=line(xA,yA,xB,yB,'#0a6a69','stroke-width="2" pointer-events="none" data-plan-handle');
+          art+='<rect data-plan-handle data-plan-edge="'+edge+'" x="'+((xA+xB)/2-4)+
+            '" y="'+((yA+yB)/2-4)+'" width="8" height="8" fill="white" stroke="#0a6a69" stroke-width="1.5"/>';
+        }
+      }
       art+='</g>';
+    }
+    if(selectedItem&&selection.resize){
+      const {start,end}=spanFor(selectedItem.id);
+      if(start>=-state.length){
+        const hLeft=X(selectedItem.x-selectedItem.w/2), hRight=X(selectedItem.x+selectedItem.w/2);
+        const zTop=Z(start), zBottom=Z(Math.max(-state.length,end));
+        const dY=Math.max(top+17,zTop-13), dX=Math.min(endX-10,hRight+16);
+        const style='fill="#0a5757" stroke="white" stroke-width="3.5" paint-order="stroke" font-weight="700"';
+        art+='<g data-plan-dimension pointer-events="none">'+
+          line(hLeft,dY,hRight,dY,'#0a6a69')+
+          line(hLeft,dY-4,hLeft,dY+4,'#0a6a69')+line(hRight,dY-4,hRight,dY+4,'#0a6a69')+
+          txt((hLeft+hRight)/2,dY-5,'寬 '+selectedItem.w.toFixed(2)+' m',13,style)+
+          line(dX,zTop,dX,zBottom,'#0a6a69')+
+          line(dX-4,zTop,dX+4,zTop,'#0a6a69')+line(dX-4,zBottom,dX+4,zBottom,'#0a6a69')+
+          txt(dX+7,(zTop+zBottom)/2+4,'長 '+(start-end).toFixed(2)+' m',13,style+' text-anchor="start"')+'</g>';
+      }
     }
     const markers=[
       ...view.sketches.filter(s=>!s.component).map(s=>[s]),
@@ -199,14 +236,40 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
       const members=group.shapes.map(shape=>({shape,points:shape.pts,z:shape.z}));
       gesture={...pointer,members};
     }else{
-      selection={item:item.id};
-      gesture={...pointer,item,span:spanFor(item.id),explicit:!!state.spans[item.id]};
+      const edge=e.target.closest('[data-plan-edge]')?.dataset.planEdge;
+      selection={item:item.id,resize:Boolean(edge)};
+      gesture={...pointer,item,edge,span:spanFor(item.id),explicit:!!state.spans[item.id]};
     }
     e.preventDefault();
     svg.setPointerCapture(e.pointerId);
     if(item)selectItem(item.id);
     else changed();
   };
+  function adjusted(value,edges,low,high){
+    const bounded=clamp(value,low,high);
+    return snapBox.checked?snapAxis(bounded,edges,low,high):bounded;
+  }
+  function resizeFootprint(g,dx,dz){
+    const {id,x,w,minEdge,maxEdge,maxWidth=1000}=g.item;
+    if(g.edge.startsWith('z')){
+      const {start,end}=g.span;
+      const span=g.edge==='z-start'
+        ? {start:round(adjusted(start+dz,[0],end+.01,0)),end}
+        : {start,end:round(adjusted(end+dz,[0],-1000,start-.01))};
+      if(validSpan(span))state.spans[id]=span;
+      return;
+    }
+    const leftSide=g.edge==='x-left';
+    const fixed=x+(leftSide?w/2:-w/2);
+    const moving=x+(leftSide?-w/2:w/2);
+    const limit=leftSide?Math.max(minEdge??-Infinity,fixed-maxWidth,-20000-fixed):
+      Math.min(maxEdge??Infinity,fixed+maxWidth,20000-fixed);
+    const min=leftSide?limit:fixed+.01, max=leftSide?fixed-.01:limit;
+    if(min>max)return;
+    const edge=adjusted(moving+dx,[0],min,max);
+    const nextWidth=round(Math.abs(edge-fixed));
+    moveItem(id,fixed+(leftSide?-nextWidth:nextWidth)/2,nextWidth);
+  }
   svg.onpointermove=e=>{
     const g=gesture;
     if(!g||g.id!==e.pointerId)return;
@@ -225,9 +288,14 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
       changed();
       return;
     }
-    const {x,w,id}=g.item;
-    const movedX=x+dx;
-    moveItem(id,snapBox.checked?snapAxis(movedX,[-w/2,w/2],-10000,10000):round(clamp(movedX,-10000,10000)));
+    if(g.edge){
+      resizeFootprint(g,dx,dz);changed(true);return;
+    }
+    const {x,w,id,minEdge,maxEdge,lockedLeft,lockedRight}=g.item;
+    const minX=Math.max(-10000,(minEdge??-Infinity)+w/2);
+    const maxX=Math.min(10000,(maxEdge??Infinity)-w/2);
+    const movedX=lockedLeft||lockedRight?x:adjusted(x+dx,[-w/2,w/2],minX,maxX);
+    moveItem(id,Math.round(movedX*1000)/1000,w);
     const distance=round(g.span.start-g.span.end);
     const start=g.span.start+dz;
     const min=Math.min(g.span.start,Math.max(-1000+distance,-state.length+.01));
@@ -250,7 +318,7 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
       return;
     }
     if(e.type!=='pointerup'){
-      moveItem(g.item.id,g.item.x);
+      moveItem(g.item.id,g.item.x,g.item.w);
       if(g.explicit)state.spans[g.item.id]=g.span;
       else delete state.spans[g.item.id];
     }
@@ -260,6 +328,7 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
   svg.addEventListener('lostpointercapture',endGesture);
   find('planDownload').onclick=()=>{
     const copy=svg.cloneNode(true);
+    copy.querySelectorAll('[data-plan-edge],[data-plan-handle]').forEach(node=>node.remove());
     copy.removeAttribute('style');
     copy.setAttribute('width',frame.width);
     copy.setAttribute('height',height);
