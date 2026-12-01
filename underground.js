@@ -13,9 +13,23 @@
   const defaults = () => form.map(v=>({...v}));
   const key='heqiang-utility-layout-v2';
   const visibilityKey='heqiang-utility-hidden-v1';
+  const colorKey='heqiang-utility-colors-v1';
   const utilities=[...form,{id:'F',name:'道路水溝'}].sort((a,b)=>a.id.localeCompare(b.id));
   const surfaceDitch=find('surfaceDitch');
   const undergroundDitch=find('ugObjects').querySelector('[data-visibility="F"]');
+  const ditchColor=find('ditchColor');
+  ditchColor.innerHTML=colorOptions();
+  function readColors(data){
+    if(!data||typeof data!=='object'||Array.isArray(data))return null;
+    const entries=Object.entries(data);
+    if(!entries.every(([id,color])=>utilities.some(p=>p.id===id)&&validSectionColor(color)))return null;
+    return new Map(entries);
+  }
+  let colors=new Map();
+  try{colors=readColors(JSON.parse(localStorage.getItem(colorKey)))??colors}catch{}
+  function persistColors(){
+    try{localStorage.setItem(colorKey,JSON.stringify(Object.fromEntries(colors)))}catch{}
+  }
   const validHidden=ids=>Array.isArray(ids)&&ids.every(id=>utilities.some(p=>p.id===id));
   let hidden=new Set();
   try{
@@ -88,7 +102,7 @@
         start+=w;
         continue;
       }
-      art+='<rect x="'+X(start)+'" y="61" width="'+w*unit+'" height="21" fill="'+color+'"/>';
+      art+='<rect x="'+X(start)+'" y="61" width="'+w*unit+'" height="21" fill="'+(id==='drain'&&ditchDisplayColor?ditchDisplayColor:color)+'"/>';
       if(w>.59)art+=txt(X(start+w/2),52,name,w<1.1?12:15);start+=w;
     }
     art+=line(left,ground,X(hi),ground,'#32585c','stroke-width="2"');
@@ -104,7 +118,7 @@
     if(active!=='E')drawingOrder.push(items.find(v=>v.id===active));
     for(const p of drawingOrder){
       if(hidden.has(p.id))continue;
-      const x=X(p.x),y=Y(p.top),w=p.w*unit,h=height(p)*unit,c=p.color;
+      const x=X(p.x),y=Y(p.top),w=p.w*unit,h=height(p)*unit,c=colors.get(p.id)??p.color;
       const dimensions=p.pipe?'Ø '+fmt(p.w):fmt(p.w)+' × '+fmt(p.h);
       const label=p.id+'  '+dimensions+' m';
       art+='<g data-utility="'+p.id+'"><title>'+p.name+'　'+dimensions+' m</title>';
@@ -121,7 +135,8 @@
     find('ditchCenter').textContent=coord(ditchStart+ditchWidth/2);
     find('ditchWidth').textContent=fmt(ditchWidth);
     const dx=X(ditchStart),end=X(ditchStart+ditchWidth),base=Y(.8);
-    if(!hidden.has('F'))art+='<g data-ditch="F" pointer-events="none"><title>道路水溝 '+fmt(ditchWidth)+' × 0.80 m</title><path d="M'+dx+' '+ground+' V'+base+' H'+end+' V'+ground+'" fill="#8ed4dc" fill-opacity=".23" stroke="#246878" stroke-width="3"/>'+txt(end+6,ground+17,'F '+fmt(ditchWidth)+' × 0.80 m',14,'text-anchor="start" fill="#246878" stroke="white" stroke-width="4" paint-order="stroke"')+'</g>';
+    const ditchFill=ditchDisplayColor??'#8ed4dc', ditchStroke=ditchDisplayColor??'#246878';
+    if(!hidden.has('F'))art+='<g data-ditch="F" pointer-events="none"><title>道路水溝 '+fmt(ditchWidth)+' × 0.80 m</title><path d="M'+dx+' '+ground+' V'+base+' H'+end+' V'+ground+'" fill="'+ditchFill+'" fill-opacity=".23" stroke="'+ditchStroke+'" stroke-width="3"/>'+txt(end+6,ground+17,'F '+fmt(ditchWidth)+' × 0.80 m',14,'text-anchor="start" fill="'+ditchStroke+'" stroke="white" stroke-width="4" paint-order="stroke"')+'</g>';
     const legend=utilities.filter(p=>!hidden.has(p.id)).map(p=>p.id+' '+p.name).join('　　');
     art+=txt((left+X(hi))/2,bottom+71,legend,14)+'</g>';
     art+='<defs><clipPath id="sketchClip"><rect x="'+left+'" y="'+ground+'" width="'+span+'" height="'+5*unit+'"/></clipPath></defs><g clip-path="url(#sketchClip)"><g class="sketch-layer" transform="translate('+X(0)+' '+ground+') scale('+unit+')"></g></g>';
@@ -132,32 +147,47 @@
   }
   function renderTable(){
     function input(p,prop,label){const range=prop==='x'?'':('min="'+(prop==='top'?'0':'0.01')+'"');return '<input type="number" '+range+' step="'+(prop==='x'?'0.001':'0.01')+'" aria-label="'+p.name+label+'" data-prop="'+prop+'" value="'+(prop==='x'?coord(p[prop]):fmt(p[prop]))+'">'}
-    body.innerHTML=items.map(p=>'<tr data-id="'+p.id+'" class="'+(p.id===active?'selected':'')+'"><td><button class="pick" type="button"><span class="swatch" style="background:'+p.color+'"></span>'+p.id+'　'+p.name+'</button></td><td class="visibility-cell"><input type="checkbox" data-visibility="'+p.id+'" aria-label="顯示'+p.name+'" '+(hidden.has(p.id)?'':'checked')+'></td><td>'+input(p,'x','中心偏距')+'</td><td>'+input(p,'top','頂深')+'</td><td>'+input(p,'w',p.pipe?'管徑':'寬度')+'</td><td>'+(p.pipe?'同管徑':input(p,'h','構件高'))+'</td><td>'+fmt(p.top+height(p))+'</td></tr>').join('');
+    body.innerHTML=items.map(p=>'<tr data-id="'+p.id+'" class="'+(p.id===active?'selected':'')+'"><td><button class="pick" type="button"><span class="swatch" style="background:'+(colors.get(p.id)??p.color)+'" aria-hidden="true"></span>'+p.id+'　'+p.name+'</button></td><td class="visibility-cell"><input type="checkbox" data-visibility="'+p.id+'" aria-label="顯示'+p.name+'" '+(hidden.has(p.id)?'':'checked')+'></td><td class="color-cell"><select data-color="'+p.id+'" aria-label="'+p.name+'顏色">'+colorOptions(colors.get(p.id))+'</select></td><td>'+input(p,'x','中心偏距')+'</td><td>'+input(p,'top','頂深')+'</td><td>'+input(p,'w',p.pipe?'管徑':'寬度')+'</td><td>'+(p.pipe?'同管徑':input(p,'h','構件高'))+'</td><td>'+fmt(p.top+height(p))+'</td></tr>').join('');
   }
   function select(id){
     active=id;for(const r of body.rows)r.classList.toggle('selected',r.dataset.id===id);
     draw();
   }
   body.addEventListener('click',e=>{
-    if(e.target.dataset.visibility)return;
+    if(e.target.dataset.visibility||e.target.dataset.color)return;
     const row=e.target.closest('tr');
     if(row)select(row.dataset.id);
   });
-  function syncDitchVisibility(){
+  function syncDitch(){
     showDitch=!hidden.has('F');
+    ditchDisplayColor=colors.get('F');
+    ditchColor.value=ditchDisplayColor??'';
+    find('ditchSwatch').style.backgroundColor=ditchDisplayColor??'#246878';
     surfaceDitch.checked=undergroundDitch.checked=showDitch;
     render();
   }
   function setVisibility(id,visible){
     if(visible)hidden.delete(id);
     else hidden.add(id);
-    if(id==='F')syncDitchVisibility();
+    if(id==='F')syncDitch();
     persistVisibility();
     draw();
   }
   find('ugObjects').addEventListener('change',e=>{
-    const id=e.target.dataset.visibility;
-    if(id)setVisibility(id,e.target.checked);
+    const field=e.target;
+    const id=field.dataset.visibility;
+    if(id)setVisibility(id,field.checked);
+    const colorId=field.dataset.color;
+    if(!colorId)return;
+    if(validSectionColor(field.value))colors.set(colorId,field.value);
+    else colors.delete(colorId);
+    if(colorId==='F')syncDitch();
+    else{
+      const utility=form.find(p=>p.id===colorId);
+      field.closest('tr').querySelector('.swatch').style.backgroundColor=colors.get(colorId)??utility.color;
+    }
+    persistColors();
+    draw();
   });
   surfaceDitch.onchange=()=>setVisibility('F',surfaceDitch.checked);
   body.addEventListener('change',e=>{
@@ -208,9 +238,9 @@
     moving=null;persist();draw();
   };
   find('ugReset').onclick=()=>{
-    items=defaults();active='A';hidden.clear();
+    items=defaults();active='A';hidden.clear();colors.clear();
     find('ugMsg').textContent='';
-    persist();persistVisibility();syncDitchVisibility();renderTable();draw();
+    persist();persistVisibility();persistColors();syncDitch();renderTable();draw();
   };
   find('ugDownload').onclick=()=>{
     const copy=plot.cloneNode(true);copy.querySelectorAll('[data-draft]').forEach(el=>el.remove());copy.removeAttribute('style');copy.setAttribute('width',frame.width);copy.setAttribute('height',480);
@@ -230,6 +260,7 @@
       surface:serializeSurface(),
       utilities:items.map(({id,x,top,w,h})=>({id,x,top,w,h})),
       hidden:[...hidden],
+      colors:Object.fromEntries(colors),
       sketches:sketch.shapes,
       snap:snapBox.checked
     };
@@ -257,15 +288,17 @@
       const surface=readSurface(data.surface);
       const drawings=sketch.readShapes(data.sketches);
       const restored=readUtilities(data.utilities,data.version===1);
-      if(!restored||!surface||!drawings||!validHidden(data.hidden)||
+      const restoredColors=readColors(data.colors??{});
+      if(!restored||!restoredColors||!surface||!drawings||!validHidden(data.hidden)||
          typeof data.snap!=='boolean')throw new Error('layout');
 
       parts=surface;persistSurface();
       items=restored;persist();
       hidden=new Set(data.hidden);persistVisibility();
+      colors=restoredColors;persistColors();
       snapBox.checked=data.snap;snapBox.onchange();
       sketch.replaceShapes(drawings);
-      syncDitchVisibility();renderTable();draw();
+      syncDitch();renderTable();draw();
       find('ugMsg').textContent='';
       fileStatus('已載入 '+file.name);
     }catch{
@@ -279,6 +312,6 @@
     for(const a of document.querySelectorAll('.viewtabs a'))a.toggleAttribute('aria-current',a.hash===(ug?'#underground':'#surface'));
     if(ug){draw();renderTable()}
   }
-  syncDitchVisibility();
+  syncDitch();
   window.addEventListener('hashchange',switchView);switchView();
 })();
