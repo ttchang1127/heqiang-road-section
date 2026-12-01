@@ -1,0 +1,11 @@
+{
+  "name": "heqiang-road-section",
+  "private": true,
+  "scripts": {
+    "build:3d": "esbuild src/road-3d.js --bundle --minify --format=iife --legal-comments=eof --outfile=dist/road-3d.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "three": "0.180.0"
+  }
+}
