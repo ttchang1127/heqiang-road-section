@@ -10,6 +10,17 @@
   ];
   const defaults = () => form.map(v=>({...v}));
   const key='heqiang-utility-layout-v2';
+  const visibilityKey='heqiang-utility-hidden-v1';
+  const utilities=[...form,{id:'F',name:'道路水溝'}];
+  const validHidden=ids=>Array.isArray(ids)&&ids.every(id=>utilities.some(p=>p.id===id));
+  let hidden=new Set();
+  try{
+    const saved=JSON.parse(localStorage.getItem(visibilityKey));
+    if(validHidden(saved))hidden=new Set(saved);
+  }catch{}
+  function persistVisibility(){
+    try{localStorage.setItem(visibilityKey,JSON.stringify([...hidden]))}catch{}
+  }
   const coord=n=>Number.isInteger(Math.round(n*1000)/10)?n.toFixed(2):n.toFixed(3);
   const fmt=n=>n.toFixed(2), round=n=>Math.round(n*100)/100, height=p=>p.pipe?p.w:p.h;
   const valid=p=>[p.x,p.top,p.w,height(p)].every(Number.isFinite)&&Math.abs(p.x)<=10000&&p.w>=.01&&p.w<=1000&&height(p)>=.01&&p.top>=0&&round(p.top+height(p))<=5;
@@ -35,8 +46,9 @@
   });
   function layout(){
     const surfaceEnd=offsets().at(-1)/100;
-    const lo=Math.floor(Math.min(-2,sketch.minX,...items.map(p=>p.x-p.w/2-.75)));
-    const hi=Math.ceil(Math.max(16,sketch.maxX,surfaceEnd+.6,...items.map(p=>p.x+p.w/2+.75)));
+    const visible=items.filter(p=>!hidden.has(p.id));
+    const lo=Math.floor(Math.min(-2,sketch.minX,...visible.map(p=>p.x-p.w/2-.75)));
+    const hi=Math.ceil(Math.max(16,sketch.maxX,surfaceEnd+.6,...visible.map(p=>p.x+p.w/2+.75)));
     return {lo,hi,width:left+(hi-lo)*unit+28};
   }
   function draw(){
@@ -64,6 +76,7 @@
     const drawingOrder=[items.find(v=>v.id==='E'),...items.filter(v=>v.id!=='E' && v.id!==active)];
     if(active!=='E')drawingOrder.push(items.find(v=>v.id===active));
     for(const p of drawingOrder){
+      if(hidden.has(p.id))continue;
       const x=X(p.x),y=Y(p.top),w=p.w*unit,h=height(p)*unit,c=p.color;
       const dimensions=p.pipe?'Ø '+fmt(p.w):fmt(p.w)+' × '+fmt(p.h);
       const label=p.id+'  '+dimensions+' m';
@@ -80,23 +93,37 @@
     find('ditchCenter').textContent=coord(ditchStart+ditchWidth/2);
     find('ditchWidth').textContent=fmt(ditchWidth);
     const dx=X(ditchStart),end=X(ditchStart+ditchWidth),base=Y(.8);
-    art+='<g pointer-events="none"><title>道路水溝 '+fmt(ditchWidth)+' × 0.80 m</title><path d="M'+dx+' '+ground+' V'+base+' H'+end+' V'+ground+'" fill="#8ed4dc" fill-opacity=".23" stroke="#246878" stroke-width="3"/>'+txt(end+6,ground+17,'F '+fmt(ditchWidth)+' × 0.80 m',14,'text-anchor="start" fill="#246878" stroke="white" stroke-width="4" paint-order="stroke"')+'</g>';
-    art+=txt((left+X(hi))/2,bottom+71,'A 雨水箱涵　　B 電纜溝　　C、D 自來水　　E 橫向灌溉溝　　F 道路水溝',15)+'</g>';
+    if(!hidden.has('F'))art+='<g data-ditch="F" pointer-events="none"><title>道路水溝 '+fmt(ditchWidth)+' × 0.80 m</title><path d="M'+dx+' '+ground+' V'+base+' H'+end+' V'+ground+'" fill="#8ed4dc" fill-opacity=".23" stroke="#246878" stroke-width="3"/>'+txt(end+6,ground+17,'F '+fmt(ditchWidth)+' × 0.80 m',14,'text-anchor="start" fill="#246878" stroke="white" stroke-width="4" paint-order="stroke"')+'</g>';
+    const legend=utilities.filter(p=>!hidden.has(p.id)).map(p=>p.id+' '+p.name).join('　　');
+    art+=txt((left+X(hi))/2,bottom+71,legend,14)+'</g>';
     art+='<defs><clipPath id="sketchClip"><rect x="'+left+'" y="'+ground+'" width="'+span+'" height="'+5*unit+'"/></clipPath></defs><g clip-path="url(#sketchClip)"><g class="sketch-layer" transform="translate('+X(0)+' '+ground+') scale('+unit+')"></g></g>';
     plot.innerHTML=art;
     sketch.paint();
     const p=items.find(v=>v.id===active);
-    find('ugSelection').textContent=p.name+'　距 CL '+coord(p.x)+' m　頂深 '+fmt(p.top)+' m　底深 '+fmt(p.top+height(p))+' m';
+    find('ugSelection').textContent=p.name+(hidden.has(p.id)?'（已隱藏）':'')+'　距 CL '+coord(p.x)+' m　頂深 '+fmt(p.top)+' m　底深 '+fmt(p.top+height(p))+' m';
   }
   function renderTable(){
     function input(p,prop,label){const range=prop==='x'?'':('min="'+(prop==='top'?'0':'0.01')+'"');return '<input type="number" '+range+' step="'+(prop==='x'?'0.001':'0.01')+'" aria-label="'+p.name+label+'" data-prop="'+prop+'" value="'+(prop==='x'?coord(p[prop]):fmt(p[prop]))+'">'}
-    body.innerHTML=items.map(p=>'<tr data-id="'+p.id+'" class="'+(p.id===active?'selected':'')+'"><td><button class="pick" type="button"><span class="swatch" style="background:'+p.color+'"></span>'+p.id+'　'+p.name+'</button></td><td>'+input(p,'x','中心偏距')+'</td><td>'+input(p,'top','頂深')+'</td><td>'+input(p,'w',p.pipe?'管徑':'寬度')+'</td><td>'+(p.pipe?'同管徑':input(p,'h','構件高'))+'</td><td>'+fmt(p.top+height(p))+'</td></tr>').join('');
+    find('ugObjects').querySelector('[data-visibility="F"]').checked=!hidden.has('F');
+    body.innerHTML=items.map(p=>'<tr data-id="'+p.id+'" class="'+(p.id===active?'selected':'')+'"><td><button class="pick" type="button"><span class="swatch" style="background:'+p.color+'"></span>'+p.id+'　'+p.name+'</button></td><td class="visibility-cell"><input type="checkbox" data-visibility="'+p.id+'" aria-label="顯示'+p.name+'" '+(hidden.has(p.id)?'':'checked')+'></td><td>'+input(p,'x','中心偏距')+'</td><td>'+input(p,'top','頂深')+'</td><td>'+input(p,'w',p.pipe?'管徑':'寬度')+'</td><td>'+(p.pipe?'同管徑':input(p,'h','構件高'))+'</td><td>'+fmt(p.top+height(p))+'</td></tr>').join('');
   }
   function select(id){
     active=id;for(const r of body.rows)r.classList.toggle('selected',r.dataset.id===id);
     draw();
   }
-  body.addEventListener('click',e=>{const row=e.target.closest('tr');if(row)select(row.dataset.id)});
+  body.addEventListener('click',e=>{
+    if(e.target.dataset.visibility)return;
+    const row=e.target.closest('tr');
+    if(row)select(row.dataset.id);
+  });
+  find('ugObjects').addEventListener('change',e=>{
+    const id=e.target.dataset.visibility;
+    if(!id)return;
+    if(e.target.checked)hidden.delete(id);
+    else hidden.add(id);
+    persistVisibility();
+    draw();
+  });
   body.addEventListener('change',e=>{
     const field=e.target.dataset.prop;if(!field)return;
     const p=items.find(v=>v.id===e.target.closest('tr').dataset.id);
@@ -144,11 +171,78 @@
     if(!moving||moving.id!==e.pointerId)return;
     moving=null;persist();draw();
   };
-  find('ugReset').onclick=()=>{items=defaults();active='A';find('ugMsg').textContent='';persist();renderTable();draw()};
+  find('ugReset').onclick=()=>{
+    items=defaults();active='A';hidden.clear();
+    find('ugMsg').textContent='';
+    persist();persistVisibility();renderTable();draw();
+  };
   find('ugDownload').onclick=()=>{
     const copy=plot.cloneNode(true);copy.querySelectorAll('[data-draft]').forEach(el=>el.remove());copy.removeAttribute('style');copy.setAttribute('width',frame.width);copy.setAttribute('height',480);
     const uri=URL.createObjectURL(new Blob([copy.outerHTML],{type:'image/svg+xml'}));
     const link=document.createElement('a');link.href=uri;link.download='和強路_地下配置.svg';link.click();setTimeout(()=>URL.revokeObjectURL(uri),2000);
+  };
+  function fileStatus(message,error=false){
+    const status=find('fileStatus');
+    status.hidden=false;
+    status.classList.toggle('error',error);
+    status.textContent=message;
+  }
+  const layoutFormat='heqiang-road-section';
+  find('saveLayout').onclick=()=>{
+    const configuration={
+      format:layoutFormat,version:1,
+      surface:serializeSurface(),
+      utilities:items.map(({id,x,top,w,h})=>({id,x,top,w,h})),
+      hidden:[...hidden],
+      sketches:sketch.shapes,
+      snap:snapBox.checked
+    };
+    const json=JSON.stringify(configuration,null,2);
+    const url=URL.createObjectURL(new Blob([json+'\n'],{type:'application/json'}));
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='和強路_斷面配置.json';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+    fileStatus('已匯出配置 JSON。可用「載入配置」重新開啟。');
+  };
+  const fileInput=find('layoutFile');
+  find('loadLayout').onclick=()=>fileInput.click();
+  let loadRequest=0;
+  fileInput.onchange=async()=>{
+    const [file]=fileInput.files;
+    if(!file)return;
+    const request=++loadRequest;
+    fileInput.value='';
+    try{
+      const data=JSON.parse(await file.text());
+      if(request!==loadRequest)return;
+      if(data?.format!==layoutFormat||data.version!==1)throw new Error('format');
+      const surface=readSurface(data.surface);
+      const drawings=sketch.readShapes(data.sketches);
+      if(!Array.isArray(data.utilities)||data.utilities.length!==form.length||
+         !surface||!drawings||!validHidden(data.hidden)||typeof data.snap!=='boolean')throw new Error('layout');
+
+      const restored=[];
+      for(const p of form){
+        const member=data.utilities.find(v=>v?.id===p.id);
+        if(!member)throw new Error('utility');
+        const item={...p,x:member.x,top:member.top,w:member.w,h:member.h};
+        if(!valid(item))throw new Error('utility size');
+        restored.push(item);
+      }
+      parts=surface;persistSurface();
+      items=restored;persist();
+      hidden=new Set(data.hidden);persistVisibility();
+      snapBox.checked=data.snap;snapBox.onchange();
+      sketch.replaceShapes(drawings);
+      render();renderTable();draw();
+      find('ugMsg').textContent='';
+      fileStatus('已載入 '+file.name);
+    }catch{
+      if(request!==loadRequest)return;
+      fileStatus('無法載入。請選擇本工具儲存的有效配置 JSON 檔。',true);
+    }
   };
   function switchView(){
     const ug=location.hash==='#underground';find('underground').hidden=!ug;find('surface').hidden=ug;

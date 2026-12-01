@@ -16,12 +16,34 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     }
     return '';
   }
+  function readShape(s){
+    if(!s||!['line','arc'].includes(s.kind)||!Array.isArray(s.pts)||s.pts.length<2||
+       !s.pts.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return null;
+    const shape={kind:s.kind,pts:s.pts.map(p=>p.slice()),width:s.width};
+    if(s.kind==='arc'){
+      if(s.pts.length!==2||![0,1].includes(s.sweep))return null;
+      shape.r=s.r;shape.sweep=s.sweep;
+    }
+    return problem(shape)?null:shape;
+  }
+  function readShapes(data){
+    if(!Array.isArray(data))return null;
+    const restored=data.map(readShape);
+    return restored.includes(null)?null:restored;
+  }
   try{
     const saved=JSON.parse(localStorage.getItem(storeKey));
-    if(Array.isArray(saved))shapes=saved.filter(s=>s&&['line','arc'].includes(s.kind)&&Array.isArray(s.pts)&&s.pts.length>=2&&s.pts.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))&&(s.kind==='line'||(s.pts.length===2&&[0,1].includes(s.sweep)))&&!problem(s));
+    if(Array.isArray(saved))shapes=saved.map(readShape).filter(Boolean);
   }catch{}
   function persist(){try{localStorage.setItem(storeKey,JSON.stringify(shapes))}catch{}}
-  function make(kind,pts){return {kind,pts,width:width.valueAsNumber,r:radius.valueAsNumber,sweep:Number(side.value)}}
+  function make(kind,pts){
+    const shape={kind,pts,width:width.valueAsNumber};
+    if(kind==='arc'){
+      shape.r=radius.valueAsNumber;
+      shape.sweep=Number(side.value);
+    }
+    return shape;
+  }
   function controls(message){
     const kind=mode.value==='move'?shapes[selected]?.kind:mode.value;
     el('radField').hidden=el('bendField').hidden=kind!=='arc';
@@ -131,5 +153,16 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     }
     return sign*value;
   }
-  return {paint,pointerDown,pointerMove,pointerEnd,get minX(){return extent(-1)},get maxX(){return extent(1)}};
+  function replaceShapes(restored){
+    shapes=restored;
+    selected=-1;clearDraft();
+    mode.value='move';
+    controls();persist();
+  }
+  return {
+    paint,pointerDown,pointerMove,pointerEnd,readShapes,replaceShapes,
+    get shapes(){return shapes},
+    get minX(){return extent(-1)},
+    get maxX(){return extent(1)}
+  };
 }
