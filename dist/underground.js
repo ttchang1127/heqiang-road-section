@@ -6,18 +6,24 @@
     {id:'B', name:'電纜溝', color:'#a16c39', x:5.3, top:.5, w:1.4, h:1.6},
     {id:'C', name:'自來水（大管）', color:'#21799a', x:7.8, top:1, w:.6, pipe:true},
     {id:'D', name:'自來水（小管）', color:'#326aaa', x:9.6, top:.8, w:.2, pipe:true},
-    {id:'E', name:'橫向灌溉溝', color:'#57835d', x:12, top:.4, w:1, h:1.4}
+    {id:'E', name:'橫向灌溉溝', color:'#57835d', x:6.75, top:.4, w:13.5, h:1.4}
   ];
   const defaults = () => form.map(v=>({...v}));
-  const key='heqiang-utility-layout-v1';
+  const key='heqiang-utility-layout-v2';
+  const coord=n=>Number.isInteger(Math.round(n*1000)/10)?n.toFixed(2):n.toFixed(3);
   const fmt=n=>n.toFixed(2), round=n=>Math.round(n*100)/100, height=p=>p.pipe?p.w:p.h;
   const valid=p=>[p.x,p.top,p.w,height(p)].every(Number.isFinite)&&Math.abs(p.x)<=10000&&p.w>=.01&&p.w<=1000&&height(p)>=.01&&p.top>=0&&round(p.top+height(p))<=5;
   let items=defaults(), active='A', moving=null, frame;
   try{
-    const saved=JSON.parse(localStorage.getItem(key));
+    const current=localStorage.getItem(key);
+    const saved=JSON.parse(current??localStorage.getItem('heqiang-utility-layout-v1'));
+    if(!current&&Array.isArray(saved)){
+      const irrigation=saved.find(v=>v?.id==='E');
+      if(irrigation) Object.assign(irrigation,{w:13.5,h:1.4,x:irrigation.x===12?6.75:irrigation.x,top:Math.min(irrigation.top,3.6)});
+    }
     if(Array.isArray(saved)&&saved.length===form.length){
       const restored=form.map((p,i)=>({...p,x:saved[i].x,top:saved[i].top,w:saved[i].w,h:saved[i].h}));
-      if(restored.every(valid)) items=restored;
+      if(restored.every(valid)){items=restored;if(!current)persist()}
     }
   } catch {}
   function persist(){try{localStorage.setItem(key,JSON.stringify(items))}catch{}}
@@ -50,25 +56,33 @@
     const interval=Math.max(1,Math.ceil((hi-lo)/30));
     for(let i=Math.ceil(lo/interval)*interval;i<=hi;i+=interval)art+=txt(X(i),bottom+20,i,14);
     art+=txt((left+X(hi))/2,bottom+44,'距道路中心的水平偏距（m）',15);
-    for(const p of [...items.filter(v=>v.id!==active),items.find(v=>v.id===active)]){
+    const drawingOrder=[items.find(v=>v.id==='E'),...items.filter(v=>v.id!=='E' && v.id!==active)];
+    if(active!=='E')drawingOrder.push(items.find(v=>v.id===active));
+    for(const p of drawingOrder){
       const x=X(p.x),y=Y(p.top),w=p.w*unit,h=height(p)*unit,c=p.color;
       const dimensions=p.pipe?'Ø '+fmt(p.w):fmt(p.w)+' × '+fmt(p.h);
       const label=p.id+'  '+dimensions+' m';
       art+='<g data-utility="'+p.id+'"><title>'+p.name+'　'+dimensions+' m</title>';
       if(p.pipe)art+='<circle cx="'+x+'" cy="'+(y+h/2)+'" r="'+w/2+'" fill="'+c+'" fill-opacity=".36" stroke="'+c+'" stroke-width="2.5"/>';
-      else art+='<rect x="'+(x-w/2)+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'" fill-opacity=".24" stroke="'+c+'" stroke-width="3"/>';
+      else art+='<rect x="'+(x-w/2)+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'" fill-opacity="'+(p.id==='E'?'.10':'.24')+'" stroke="'+c+'" stroke-width="3"/>';
       const tagY=p.top>.4?y-8:y+h+18;
       art+=txt(x,tagY,label,14,'fill="'+c+'" font-weight="700" stroke="white" stroke-width="4" paint-order="stroke"');
       if(p.pipe)art+='<circle cx="'+x+'" cy="'+(y+h/2)+'" r="'+Math.max(12,w/2)+'" fill="transparent"/>';
       art+='</g>';
     }
-    art+=txt((left+X(hi))/2,bottom+71,'A 雨水箱涵　　B 電纜溝　　C、D 自來水　　E 橫向灌溉溝',15)+'</g>';
+    const ditchIndex=parts.findIndex(v=>v[0]==='drain');
+    const ditchStart=offsets()[ditchIndex]/100, ditchWidth=parts[ditchIndex][2]/100;
+    find('ditchCenter').textContent=coord(ditchStart+ditchWidth/2);
+    find('ditchWidth').textContent=fmt(ditchWidth);
+    const dx=X(ditchStart),end=X(ditchStart+ditchWidth),base=Y(.8);
+    art+='<g pointer-events="none"><title>道路水溝 '+fmt(ditchWidth)+' × 0.80 m</title><path d="M'+dx+' '+ground+' V'+base+' H'+end+' V'+ground+'" fill="#8ed4dc" fill-opacity=".23" stroke="#246878" stroke-width="3"/>'+txt(end+6,ground+17,'F '+fmt(ditchWidth)+' × 0.80 m',14,'text-anchor="start" fill="#246878" stroke="white" stroke-width="4" paint-order="stroke"')+'</g>';
+    art+=txt((left+X(hi))/2,bottom+71,'A 雨水箱涵　　B 電纜溝　　C、D 自來水　　E 橫向灌溉溝　　F 道路水溝',15)+'</g>';
     plot.innerHTML=art;
     const p=items.find(v=>v.id===active);
-    find('ugSelection').textContent=p.name+'　距 CL '+fmt(p.x)+' m　頂深 '+fmt(p.top)+' m　底深 '+fmt(p.top+height(p))+' m';
+    find('ugSelection').textContent=p.name+'　距 CL '+coord(p.x)+' m　頂深 '+fmt(p.top)+' m　底深 '+fmt(p.top+height(p))+' m';
   }
   function renderTable(){
-    function input(p,prop,label){const range=prop==='x'?'':('min="'+(prop==='top'?'0':'0.01')+'"');return '<input type="number" '+range+' step="0.01" aria-label="'+p.name+label+'" data-prop="'+prop+'" value="'+fmt(p[prop])+'">'}
+    function input(p,prop,label){const range=prop==='x'?'':('min="'+(prop==='top'?'0':'0.01')+'"');return '<input type="number" '+range+' step="'+(prop==='x'?'0.001':'0.01')+'" aria-label="'+p.name+label+'" data-prop="'+prop+'" value="'+(prop==='x'?coord(p[prop]):fmt(p[prop]))+'">'}
     body.innerHTML=items.map(p=>'<tr data-id="'+p.id+'" class="'+(p.id===active?'selected':'')+'"><td><button class="pick" type="button"><span class="swatch" style="background:'+p.color+'"></span>'+p.id+'　'+p.name+'</button></td><td>'+input(p,'x','中心偏距')+'</td><td>'+input(p,'top','頂深')+'</td><td>'+input(p,'w',p.pipe?'管徑':'寬度')+'</td><td>'+(p.pipe?'同管徑':input(p,'h','構件高'))+'</td><td>'+fmt(p.top+height(p))+'</td></tr>').join('');
   }
   function select(id){
@@ -79,11 +93,23 @@
   body.addEventListener('change',e=>{
     const field=e.target.dataset.prop;if(!field)return;
     const p=items.find(v=>v.id===e.target.closest('tr').dataset.id);
-    const v=e.target.valueAsNumber, next={...p,[field]:round(v)};
-    if(!valid(next)){e.target.value=fmt(p[field]);find('ugMsg').textContent='請檢查輸入值。尺寸至少 0.01 m，構件須容納在深度 0 至 5 m 內。';return}
+    const v=e.target.valueAsNumber, next={...p,[field]:field==='x'?Math.round(v*1000)/1000:round(v)};
+    if(!valid(next)){e.target.value=field==='x'?coord(p.x):fmt(p[field]);find('ugMsg').textContent='請檢查輸入值。尺寸至少 0.01 m，構件須容納在深度 0 至 5 m 內。';return}
     Object.assign(p,next);active=p.id;find('ugMsg').textContent='';persist();draw();
-    e.target.value=fmt(p[field]);e.target.closest('tr').lastElementChild.textContent=fmt(p.top+height(p));
+    e.target.value=field==='x'?coord(p.x):fmt(p[field]);e.target.closest('tr').lastElementChild.textContent=fmt(p.top+height(p));
   });
+  // Each candidate translates the whole outline until one of its two extrema meets a grid line.
+  function snapAxis(value, edges, low, high){
+    let closest=value, distance=Infinity;
+    for(const offset of edges){
+      const first=Math.ceil((low+offset)*5-1e-8), last=Math.floor((high+offset)*5+1e-8);
+      if(first>last)continue;
+      const tick=Math.max(first,Math.min(last,Math.round((value+offset)*5)));
+      const position=tick/5-offset, error=Math.abs(position-value);
+      if(error<distance-1e-9){closest=position;distance=error}
+    }
+    return Math.round(closest*1000)/1000;
+  }
   function coords(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse())}
   plot.onpointerdown=e=>{
     const target=e.target.closest('[data-utility]');if(!target||moving)return;
@@ -94,8 +120,14 @@
   plot.onpointermove=e=>{
     if(!moving||moving.id!==e.pointerId)return;
     const d=moving,now=coords(e);
-    d.p.x=round(Math.max(-10000,Math.min(10000,d.x+(now.x-d.start.x)/unit)));
-    d.p.top=round(Math.min(5-height(d.p),Math.max(0,d.top+(now.y-d.start.y)/unit)));
+    const x=d.x+(now.x-d.start.x)/unit, y=d.top+(now.y-d.start.y)/unit, h=height(d.p);
+    if(snapBox.checked){
+      d.p.x=snapAxis(x,[-d.p.w/2,d.p.w/2],-10000,10000);
+      d.p.top=snapAxis(y,[0,h],0,5-h);
+    }else{
+      d.p.x=round(Math.max(-10000,Math.min(10000,x)));
+      d.p.top=round(Math.min(5-h,Math.max(0,y)));
+    }
     draw();renderTable();
   };
   plot.onpointerup=plot.onpointercancel=e=>{
