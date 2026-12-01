@@ -59,7 +59,7 @@
     }
     return restored;
   }
-  let items=defaults(), active='A', moving=null, frame;
+  let items=defaults(), active='A', moving=null, frame, roadScene, sceneLoading;
   try{
     const current=localStorage.getItem(key);
     const saved=JSON.parse(current??localStorage.getItem('heqiang-utility-layout-v1'));
@@ -189,6 +189,7 @@
     if(showDitch)footprints.splice(footprints[0]?.id==='E'?1:0,0,ditch);
     plan.draw({frame,bands,sketches:sketch.shapes,footprints});
     updateSliceStatus();
+    if(location.hash==='#3d'&&roadScene)updateScene();
     const p=items.find(v=>v.id===active);
     find('ugSelection').textContent=p.name+(hidden.has(p.id)?'（已隱藏）':plan.includes(p.id)?'':'（剖切線未通過）')+'　距 CL '+coord(p.x)+' m　頂深 '+fmt(p.top)+' m　底深 '+fmt(p.top+height(p))+' m';
   }
@@ -390,11 +391,49 @@
       fileStatus('無法載入。請選擇本工具儲存的有效配置 JSON 檔。',true);
     }
   };
+  function updateScene(){
+    const a=offsets(), ditch=ditchFootprint(a);
+    const bands=parts.map(([id,name,cm,color],index)=>({id,name,start:a[index]/100,w:cm/100,color}));
+    const facilities=items.filter(p=>!hidden.has(p.id)).map(p=>({
+      ...p,h:height(p),...plan.spanFor(p.id),color:colors.get(p.id)??p.color
+    }));
+    if(showDitch)facilities.push({...ditch,...plan.spanFor('F'),top:0,h:.8});
+    roadScene.setModel({
+      bands,facilities,sketches:sketch.shapes,
+      length:plan.state.length,cut:plan.state.cut,width:a.at(-1)/100,row:limit/100,
+      snap:snapBox.checked
+    });
+  }
+  function openScene(){
+    if(roadScene){updateScene();return}
+    if(sceneLoading)return;
+    const script=document.createElement('script');
+    script.src='road-3d.js?v=scene1';
+    sceneLoading=true;
+    function fail(){
+      sceneLoading=false;
+      find('sceneMessage').hidden=false;
+      find('sceneMessage').textContent='無法啟動 3D。請使用支援 WebGL 2 的瀏覽器，或切回地面與地下配置。';
+    }
+    script.onload=()=>{
+      sceneLoading=false;
+      try{
+        roadScene=window.createRoad3D({changeCut:plan.goTo});
+        if(location.hash==='#3d')updateScene();
+      }catch(error){console.error(error);fail()}
+    };
+    script.onerror=fail;
+    document.head.append(script);
+  }
   function switchView(){
-    const ug=location.hash==='#underground';find('underground').hidden=!ug;find('surface').hidden=ug;
-    document.body.classList.toggle('ug-only',ug);
-    for(const a of document.querySelectorAll('.viewtabs a'))a.toggleAttribute('aria-current',a.hash===(ug?'#underground':'#surface'));
-    if(ug){renderTable();draw()}
+    const view=['#underground','#3d'].includes(location.hash)?location.hash:'#surface';
+    find('underground').hidden=view!=='#underground';
+    find('road3d').hidden=view!=='#3d';
+    find('surface').hidden=view!=='#surface';
+    document.body.classList.toggle('ug-only',view!=='#surface');
+    for(const a of document.querySelectorAll('.viewtabs a'))a.toggleAttribute('aria-current',a.hash===view);
+    if(view==='#underground'){renderTable();draw()}
+    if(view==='#3d')openScene();
   }
   const canvases=[find('planCanvas'),find('ugCanvas')];
   for(const [index,canvas] of canvases.entries()){
