@@ -28,10 +28,15 @@
   } catch {}
   function persist(){try{localStorage.setItem(key,JSON.stringify(items))}catch{}}
   const unit=62, ground=83, left=68, bottom=ground+5*unit;
+  const sketch=createSectionSketch({
+    plot, unit, redraw:draw,
+    toWorld(e){const pt=coords(e);return [(pt.x-left)/unit+frame.lo,(pt.y-ground)/unit]},
+    inFrame(x){return x>=frame.lo && x<=frame.hi}
+  });
   function layout(){
     const surfaceEnd=offsets().at(-1)/100;
-    const lo=Math.floor(Math.min(-2,...items.map(p=>p.x-p.w/2-.75)));
-    const hi=Math.ceil(Math.max(16,surfaceEnd+.6,...items.map(p=>p.x+p.w/2+.75)));
+    const lo=Math.floor(Math.min(-2,sketch.minX,...items.map(p=>p.x-p.w/2-.75)));
+    const hi=Math.ceil(Math.max(16,sketch.maxX,surfaceEnd+.6,...items.map(p=>p.x+p.w/2+.75)));
     return {lo,hi,width:left+(hi-lo)*unit+28};
   }
   function draw(){
@@ -77,7 +82,9 @@
     const dx=X(ditchStart),end=X(ditchStart+ditchWidth),base=Y(.8);
     art+='<g pointer-events="none"><title>道路水溝 '+fmt(ditchWidth)+' × 0.80 m</title><path d="M'+dx+' '+ground+' V'+base+' H'+end+' V'+ground+'" fill="#8ed4dc" fill-opacity=".23" stroke="#246878" stroke-width="3"/>'+txt(end+6,ground+17,'F '+fmt(ditchWidth)+' × 0.80 m',14,'text-anchor="start" fill="#246878" stroke="white" stroke-width="4" paint-order="stroke"')+'</g>';
     art+=txt((left+X(hi))/2,bottom+71,'A 雨水箱涵　　B 電纜溝　　C、D 自來水　　E 橫向灌溉溝　　F 道路水溝',15)+'</g>';
+    art+='<defs><clipPath id="sketchClip"><rect x="'+left+'" y="'+ground+'" width="'+span+'" height="'+5*unit+'"/></clipPath></defs><g clip-path="url(#sketchClip)"><g class="sketch-layer" transform="translate('+X(0)+' '+ground+') scale('+unit+')"></g></g>';
     plot.innerHTML=art;
+    sketch.paint();
     const p=items.find(v=>v.id===active);
     find('ugSelection').textContent=p.name+'　距 CL '+coord(p.x)+' m　頂深 '+fmt(p.top)+' m　底深 '+fmt(p.top+height(p))+' m';
   }
@@ -112,12 +119,14 @@
   }
   function coords(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse())}
   plot.onpointerdown=e=>{
+    if(sketch.pointerDown(e))return;
     const target=e.target.closest('[data-utility]');if(!target||moving)return;
     const p=items.find(v=>v.id===target.dataset.utility);
     e.preventDefault();moving={p,id:e.pointerId,start:coords(e),x:p.x,top:p.top};
     plot.setPointerCapture(e.pointerId);select(p.id);find('ugMsg').textContent='';
   };
   plot.onpointermove=e=>{
+    if(sketch.pointerMove(e))return;
     if(!moving||moving.id!==e.pointerId)return;
     const d=moving,now=coords(e);
     const x=d.x+(now.x-d.start.x)/unit, y=d.top+(now.y-d.start.y)/unit, h=height(d.p);
@@ -136,7 +145,7 @@
   };
   find('ugReset').onclick=()=>{items=defaults();active='A';find('ugMsg').textContent='';persist();renderTable();draw()};
   find('ugDownload').onclick=()=>{
-    const copy=plot.cloneNode(true);copy.removeAttribute('style');copy.setAttribute('width',frame.width);copy.setAttribute('height',480);
+    const copy=plot.cloneNode(true);copy.querySelectorAll('[data-draft]').forEach(el=>el.remove());copy.removeAttribute('style');copy.setAttribute('width',frame.width);copy.setAttribute('height',480);
     const uri=URL.createObjectURL(new Blob([copy.outerHTML],{type:'image/svg+xml'}));
     const link=document.createElement('a');link.href=uri;link.download='和強路_地下配置.svg';link.click();setTimeout(()=>URL.revokeObjectURL(uri),2000);
   };
