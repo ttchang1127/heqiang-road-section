@@ -1,0 +1,118 @@
+(() => {
+  const find = id => document.getElementById(id);
+  const plot = find('ugDrawing'), body = find('ugRows');
+  const form = [
+    {id:'A', name:'雨水箱涵', color:'#48768c', x:1.1, top:.7, w:2, h:3.5},
+    {id:'B', name:'電纜溝', color:'#a16c39', x:5.3, top:.5, w:1.4, h:1.6},
+    {id:'C', name:'自來水（大管）', color:'#21799a', x:7.8, top:1, w:.6, pipe:true},
+    {id:'D', name:'自來水（小管）', color:'#326aaa', x:9.6, top:.8, w:.2, pipe:true},
+    {id:'E', name:'橫向灌溉溝', color:'#57835d', x:12, top:.4, w:1, h:1.4}
+  ];
+  const defaults = () => form.map(v=>({...v}));
+  const key='heqiang-utility-layout-v1';
+  const fmt=n=>n.toFixed(2), round=n=>Math.round(n*100)/100, height=p=>p.pipe?p.w:p.h;
+  const valid=p=>[p.x,p.top,p.w,height(p)].every(Number.isFinite)&&Math.abs(p.x)<=10000&&p.w>=.01&&p.w<=1000&&height(p)>=.01&&p.top>=0&&round(p.top+height(p))<=5;
+  let items=defaults(), active='A', moving=null, frame;
+  try{
+    const saved=JSON.parse(localStorage.getItem(key));
+    if(Array.isArray(saved)&&saved.length===form.length){
+      const restored=form.map((p,i)=>({...p,x:saved[i].x,top:saved[i].top,w:saved[i].w,h:saved[i].h}));
+      if(restored.every(valid)) items=restored;
+    }
+  } catch {}
+  function persist(){try{localStorage.setItem(key,JSON.stringify(items))}catch{}}
+  const unit=62, ground=83, left=68, bottom=ground+5*unit;
+  function layout(){
+    const surfaceEnd=offsets().at(-1)/100;
+    const lo=Math.floor(Math.min(-2,...items.map(p=>p.x-p.w/2-.75)));
+    const hi=Math.ceil(Math.max(16,surfaceEnd+.6,...items.map(p=>p.x+p.w/2+.75)));
+    return {lo,hi,width:left+(hi-lo)*unit+28};
+  }
+  function draw(){
+    if(!moving)frame=layout();
+    const {lo,hi,width}=frame, X=v=>left+(v-lo)*unit, Y=d=>ground+d*unit;
+    plot.setAttribute('viewBox','0 0 '+width+' 480');
+    plot.style.minWidth=Math.round(width*.80)+'px';
+    let art='<title>和強路右半幅 · 地下設施配置</title><defs><pattern id="grid20" x="'+X(0)+'" y="'+ground+'" width="12.4" height="12.4" patternUnits="userSpaceOnUse"><path d="M12.4 0 H0 V12.4" stroke="#c4d8d8" fill="none"/></pattern><pattern id="grid100" x="'+X(0)+'" y="'+ground+'" width="62" height="62" patternUnits="userSpaceOnUse"><path d="M62 0 H0 V62" stroke="#91b5b7" fill="none"/></pattern></defs><g font-family="PingFang TC,Microsoft JhengHei,sans-serif" text-anchor="middle" fill="#28464e">';
+    const span=(hi-lo)*unit;
+    for(const fill of ['#f5f9f8','url(#grid20)','url(#grid100)'])art+='<rect x="'+left+'" y="'+ground+'" width="'+span+'" height="'+5*unit+'" fill="'+fill+'"/>';
+    let start=0;
+    for(const [,name,cm,color] of parts){
+      let w=cm/100;art+='<rect x="'+X(start)+'" y="61" width="'+w*unit+'" height="21" fill="'+color+'"/>';
+      if(w>.59)art+=txt(X(start+w/2),52,name,w<1.1?12:15);start+=w;
+    }
+    art+=line(left,ground,X(hi),ground,'#32585c','stroke-width="2"');
+    for(let d=0;d<=5;d++) art+=txt(left-10,Y(d)+4,fmt(d),14,'text-anchor="end"');
+    art+=txt(left-12,55,'深度 m',14,'text-anchor="end"');
+    for(const [v,n,clr] of [[0,'CL · 0.00','#29595c'],[13.5,'ROW · 13.50','#a6442c']]){
+      art+=line(X(v),28,X(v),bottom,clr,'stroke-dasharray="6 4"')+txt(X(v),20,n,15,'fill="'+clr+'"');
+    }
+    const interval=Math.max(1,Math.ceil((hi-lo)/30));
+    for(let i=Math.ceil(lo/interval)*interval;i<=hi;i+=interval)art+=txt(X(i),bottom+20,i,14);
+    art+=txt((left+X(hi))/2,bottom+44,'距道路中心的水平偏距（m）',15);
+    for(const p of [...items.filter(v=>v.id!==active),items.find(v=>v.id===active)]){
+      const x=X(p.x),y=Y(p.top),w=p.w*unit,h=height(p)*unit,c=p.color;
+      const dimensions=p.pipe?'Ø '+fmt(p.w):fmt(p.w)+' × '+fmt(p.h);
+      const label=p.id+'  '+dimensions+' m';
+      art+='<g data-utility="'+p.id+'"><title>'+p.name+'　'+dimensions+' m</title>';
+      if(p.pipe)art+='<circle cx="'+x+'" cy="'+(y+h/2)+'" r="'+w/2+'" fill="'+c+'" fill-opacity=".36" stroke="'+c+'" stroke-width="2.5"/>';
+      else art+='<rect x="'+(x-w/2)+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'" fill-opacity=".24" stroke="'+c+'" stroke-width="3"/>';
+      const tagY=p.top>.4?y-8:y+h+18;
+      art+=txt(x,tagY,label,14,'fill="'+c+'" font-weight="700" stroke="white" stroke-width="4" paint-order="stroke"');
+      if(p.pipe)art+='<circle cx="'+x+'" cy="'+(y+h/2)+'" r="'+Math.max(12,w/2)+'" fill="transparent"/>';
+      art+='</g>';
+    }
+    art+=txt((left+X(hi))/2,bottom+71,'A 雨水箱涵　　B 電纜溝　　C、D 自來水　　E 橫向灌溉溝',15)+'</g>';
+    plot.innerHTML=art;
+    const p=items.find(v=>v.id===active);
+    find('ugSelection').textContent=p.name+'　距 CL '+fmt(p.x)+' m　頂深 '+fmt(p.top)+' m　底深 '+fmt(p.top+height(p))+' m';
+  }
+  function renderTable(){
+    function input(p,prop,label){const range=prop==='x'?'':('min="'+(prop==='top'?'0':'0.01')+'"');return '<input type="number" '+range+' step="0.01" aria-label="'+p.name+label+'" data-prop="'+prop+'" value="'+fmt(p[prop])+'">'}
+    body.innerHTML=items.map(p=>'<tr data-id="'+p.id+'" class="'+(p.id===active?'selected':'')+'"><td><button class="pick" type="button"><span class="swatch" style="background:'+p.color+'"></span>'+p.id+'　'+p.name+'</button></td><td>'+input(p,'x','中心偏距')+'</td><td>'+input(p,'top','頂深')+'</td><td>'+input(p,'w',p.pipe?'管徑':'寬度')+'</td><td>'+(p.pipe?'同管徑':input(p,'h','構件高'))+'</td><td>'+fmt(p.top+height(p))+'</td></tr>').join('');
+  }
+  function select(id){
+    active=id;for(const r of body.rows)r.classList.toggle('selected',r.dataset.id===id);
+    draw();
+  }
+  body.addEventListener('click',e=>{const row=e.target.closest('tr');if(row)select(row.dataset.id)});
+  body.addEventListener('change',e=>{
+    const field=e.target.dataset.prop;if(!field)return;
+    const p=items.find(v=>v.id===e.target.closest('tr').dataset.id);
+    const v=e.target.valueAsNumber, next={...p,[field]:round(v)};
+    if(!valid(next)){e.target.value=fmt(p[field]);find('ugMsg').textContent='請檢查輸入值。尺寸至少 0.01 m，構件須容納在深度 0 至 5 m 內。';return}
+    Object.assign(p,next);active=p.id;find('ugMsg').textContent='';persist();draw();
+    e.target.value=fmt(p[field]);e.target.closest('tr').lastElementChild.textContent=fmt(p.top+height(p));
+  });
+  function coords(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse())}
+  plot.onpointerdown=e=>{
+    const target=e.target.closest('[data-utility]');if(!target||moving)return;
+    const p=items.find(v=>v.id===target.dataset.utility);
+    e.preventDefault();moving={p,id:e.pointerId,start:coords(e),x:p.x,top:p.top};
+    plot.setPointerCapture(e.pointerId);select(p.id);find('ugMsg').textContent='';
+  };
+  plot.onpointermove=e=>{
+    if(!moving||moving.id!==e.pointerId)return;
+    const d=moving,now=coords(e);
+    d.p.x=round(Math.max(-10000,Math.min(10000,d.x+(now.x-d.start.x)/unit)));
+    d.p.top=round(Math.min(5-height(d.p),Math.max(0,d.top+(now.y-d.start.y)/unit)));
+    draw();renderTable();
+  };
+  plot.onpointerup=plot.onpointercancel=e=>{
+    if(!moving||moving.id!==e.pointerId)return;
+    moving=null;persist();draw();
+  };
+  find('ugReset').onclick=()=>{items=defaults();active='A';find('ugMsg').textContent='';persist();renderTable();draw()};
+  find('ugDownload').onclick=()=>{
+    const copy=plot.cloneNode(true);copy.removeAttribute('style');copy.setAttribute('width',frame.width);copy.setAttribute('height',480);
+    const uri=URL.createObjectURL(new Blob([copy.outerHTML],{type:'image/svg+xml'}));
+    const link=document.createElement('a');link.href=uri;link.download='和強路_地下配置.svg';link.click();setTimeout(()=>URL.revokeObjectURL(uri),2000);
+  };
+  function switchView(){
+    const ug=location.hash==='#underground';find('underground').hidden=!ug;find('surface').hidden=ug;
+    document.body.classList.toggle('ug-only',ug);
+    for(const a of document.querySelectorAll('.viewtabs a'))a.toggleAttribute('aria-current',a.hash===(ug?'#underground':'#surface'));
+    if(ug){draw();renderTable()}
+  }
+  window.addEventListener('hashchange',switchView);switchView();
+})();
