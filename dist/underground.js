@@ -6,12 +6,16 @@
     {id:'B', name:'電纜溝', color:'#a16c39', x:5.3, top:.5, w:1.4, h:1.6},
     {id:'C', name:'自來水（大管）', color:'#21799a', x:7.8, top:1, w:.6, pipe:true},
     {id:'D', name:'自來水（小管）', color:'#326aaa', x:9.6, top:.8, w:.2, pipe:true},
-    {id:'E', name:'橫向灌溉溝', color:'#57835d', x:6.75, top:.4, w:13.5, h:1.4}
+    {id:'E', name:'橫向灌溉溝', color:'#57835d', x:6.75, top:.4, w:13.5, h:1.4},
+    {id:'G', name:'側溝集水井', color:'#376388', x:10.5, top:0, w:1.2, h:1.5, well:true},
+    {id:'H', name:'雨水箱涵匯流井', color:'#906046', x:3.3, top:0, w:1, h:2, well:true}
   ];
   const defaults = () => form.map(v=>({...v}));
   const key='heqiang-utility-layout-v2';
   const visibilityKey='heqiang-utility-hidden-v1';
-  const utilities=[...form,{id:'F',name:'道路水溝'}];
+  const utilities=[...form,{id:'F',name:'道路水溝'}].sort((a,b)=>a.id.localeCompare(b.id));
+  const surfaceDitch=find('surfaceDitch');
+  const undergroundDitch=find('ugObjects').querySelector('[data-visibility="F"]');
   const validHidden=ids=>Array.isArray(ids)&&ids.every(id=>utilities.some(p=>p.id===id));
   let hidden=new Set();
   try{
@@ -24,6 +28,23 @@
   const coord=n=>Number.isInteger(Math.round(n*1000)/10)?n.toFixed(2):n.toFixed(3);
   const fmt=n=>n.toFixed(2), round=n=>Math.round(n*100)/100, height=p=>p.pipe?p.w:p.h;
   const valid=p=>[p.x,p.top,p.w,height(p)].every(Number.isFinite)&&Math.abs(p.x)<=10000&&p.w>=.01&&p.w<=1000&&height(p)>=.01&&p.top>=0&&round(p.top+height(p))<=5;
+  function readUtilities(data, allowLegacy=false){
+    const expected=allowLegacy?form.filter(p=>!p.well):form;
+    if(!Array.isArray(data)||data.length!==expected.length)return null;
+    const restored=[];
+    for(const p of form){
+      if(allowLegacy&&p.well){
+        restored.push({...p});
+        continue;
+      }
+      const saved=data.find(v=>v?.id===p.id);
+      if(!saved)return null;
+      const item={...p,x:saved.x,top:saved.top,w:saved.w,h:saved.h};
+      if(!valid(item))return null;
+      restored.push(item);
+    }
+    return restored;
+  }
   let items=defaults(), active='A', moving=null, frame;
   try{
     const current=localStorage.getItem(key);
@@ -32,9 +53,10 @@
       const irrigation=saved.find(v=>v?.id==='E');
       if(irrigation) Object.assign(irrigation,{w:13.5,h:1.4,x:irrigation.x===12?6.75:irrigation.x,top:Math.min(irrigation.top,3.6)});
     }
-    if(Array.isArray(saved)&&saved.length===form.length){
-      const restored=form.map((p,i)=>({...p,x:saved[i].x,top:saved[i].top,w:saved[i].w,h:saved[i].h}));
-      if(restored.every(valid)){items=restored;if(!current)persist()}
+    const restored=readUtilities(saved)??readUtilities(saved,true);
+    if(restored){
+      items=restored;
+      if(!current||saved.length!==form.length)persist();
     }
   } catch {}
   function persist(){try{localStorage.setItem(key,JSON.stringify(items))}catch{}}
@@ -60,8 +82,13 @@
     const span=(hi-lo)*unit;
     for(const fill of ['#f5f9f8','url(#grid20)','url(#grid100)'])art+='<rect x="'+left+'" y="'+ground+'" width="'+span+'" height="'+5*unit+'" fill="'+fill+'"/>';
     let start=0;
-    for(const [,name,cm,color] of parts){
-      let w=cm/100;art+='<rect x="'+X(start)+'" y="61" width="'+w*unit+'" height="21" fill="'+color+'"/>';
+    for(const [id,name,cm,color] of parts){
+      const w=cm/100;
+      if(id==='drain'&&!showDitch){
+        start+=w;
+        continue;
+      }
+      art+='<rect x="'+X(start)+'" y="61" width="'+w*unit+'" height="21" fill="'+color+'"/>';
       if(w>.59)art+=txt(X(start+w/2),52,name,w<1.1?12:15);start+=w;
     }
     art+=line(left,ground,X(hi),ground,'#32585c','stroke-width="2"');
@@ -83,6 +110,7 @@
       art+='<g data-utility="'+p.id+'"><title>'+p.name+'　'+dimensions+' m</title>';
       if(p.pipe)art+='<circle cx="'+x+'" cy="'+(y+h/2)+'" r="'+w/2+'" fill="'+c+'" fill-opacity=".36" stroke="'+c+'" stroke-width="2.5"/>';
       else art+='<rect x="'+(x-w/2)+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'" fill-opacity="'+(p.id==='E'?'.10':'.24')+'" stroke="'+c+'" stroke-width="3"/>';
+      if(p.well)art+=line(x-w/2,y,x+w/2,y,c,'stroke-width="5"');
       const tagY=p.top>.4?y-8:y+h+18;
       art+=txt(x,tagY,label,14,'fill="'+c+'" font-weight="700" stroke="white" stroke-width="4" paint-order="stroke"');
       if(p.pipe)art+='<circle cx="'+x+'" cy="'+(y+h/2)+'" r="'+Math.max(12,w/2)+'" fill="transparent"/>';
@@ -104,7 +132,6 @@
   }
   function renderTable(){
     function input(p,prop,label){const range=prop==='x'?'':('min="'+(prop==='top'?'0':'0.01')+'"');return '<input type="number" '+range+' step="'+(prop==='x'?'0.001':'0.01')+'" aria-label="'+p.name+label+'" data-prop="'+prop+'" value="'+(prop==='x'?coord(p[prop]):fmt(p[prop]))+'">'}
-    find('ugObjects').querySelector('[data-visibility="F"]').checked=!hidden.has('F');
     body.innerHTML=items.map(p=>'<tr data-id="'+p.id+'" class="'+(p.id===active?'selected':'')+'"><td><button class="pick" type="button"><span class="swatch" style="background:'+p.color+'"></span>'+p.id+'　'+p.name+'</button></td><td class="visibility-cell"><input type="checkbox" data-visibility="'+p.id+'" aria-label="顯示'+p.name+'" '+(hidden.has(p.id)?'':'checked')+'></td><td>'+input(p,'x','中心偏距')+'</td><td>'+input(p,'top','頂深')+'</td><td>'+input(p,'w',p.pipe?'管徑':'寬度')+'</td><td>'+(p.pipe?'同管徑':input(p,'h','構件高'))+'</td><td>'+fmt(p.top+height(p))+'</td></tr>').join('');
   }
   function select(id){
@@ -116,14 +143,23 @@
     const row=e.target.closest('tr');
     if(row)select(row.dataset.id);
   });
-  find('ugObjects').addEventListener('change',e=>{
-    const id=e.target.dataset.visibility;
-    if(!id)return;
-    if(e.target.checked)hidden.delete(id);
+  function syncDitchVisibility(){
+    showDitch=!hidden.has('F');
+    surfaceDitch.checked=undergroundDitch.checked=showDitch;
+    render();
+  }
+  function setVisibility(id,visible){
+    if(visible)hidden.delete(id);
     else hidden.add(id);
+    if(id==='F')syncDitchVisibility();
     persistVisibility();
     draw();
+  }
+  find('ugObjects').addEventListener('change',e=>{
+    const id=e.target.dataset.visibility;
+    if(id)setVisibility(id,e.target.checked);
   });
+  surfaceDitch.onchange=()=>setVisibility('F',surfaceDitch.checked);
   body.addEventListener('change',e=>{
     const field=e.target.dataset.prop;if(!field)return;
     const p=items.find(v=>v.id===e.target.closest('tr').dataset.id);
@@ -174,7 +210,7 @@
   find('ugReset').onclick=()=>{
     items=defaults();active='A';hidden.clear();
     find('ugMsg').textContent='';
-    persist();persistVisibility();renderTable();draw();
+    persist();persistVisibility();syncDitchVisibility();renderTable();draw();
   };
   find('ugDownload').onclick=()=>{
     const copy=plot.cloneNode(true);copy.querySelectorAll('[data-draft]').forEach(el=>el.remove());copy.removeAttribute('style');copy.setAttribute('width',frame.width);copy.setAttribute('height',480);
@@ -190,7 +226,7 @@
   const layoutFormat='heqiang-road-section';
   find('saveLayout').onclick=()=>{
     const configuration={
-      format:layoutFormat,version:1,
+      format:layoutFormat,version:2,
       surface:serializeSurface(),
       utilities:items.map(({id,x,top,w,h})=>({id,x,top,w,h})),
       hidden:[...hidden],
@@ -217,26 +253,19 @@
     try{
       const data=JSON.parse(await file.text());
       if(request!==loadRequest)return;
-      if(data?.format!==layoutFormat||data.version!==1)throw new Error('format');
+      if(data?.format!==layoutFormat||![1,2].includes(data.version))throw new Error('format');
       const surface=readSurface(data.surface);
       const drawings=sketch.readShapes(data.sketches);
-      if(!Array.isArray(data.utilities)||data.utilities.length!==form.length||
-         !surface||!drawings||!validHidden(data.hidden)||typeof data.snap!=='boolean')throw new Error('layout');
+      const restored=readUtilities(data.utilities,data.version===1);
+      if(!restored||!surface||!drawings||!validHidden(data.hidden)||
+         typeof data.snap!=='boolean')throw new Error('layout');
 
-      const restored=[];
-      for(const p of form){
-        const member=data.utilities.find(v=>v?.id===p.id);
-        if(!member)throw new Error('utility');
-        const item={...p,x:member.x,top:member.top,w:member.w,h:member.h};
-        if(!valid(item))throw new Error('utility size');
-        restored.push(item);
-      }
       parts=surface;persistSurface();
       items=restored;persist();
       hidden=new Set(data.hidden);persistVisibility();
       snapBox.checked=data.snap;snapBox.onchange();
       sketch.replaceShapes(drawings);
-      render();renderTable();draw();
+      syncDitchVisibility();renderTable();draw();
       find('ugMsg').textContent='';
       fileStatus('已載入 '+file.name);
     }catch{
@@ -250,5 +279,6 @@
     for(const a of document.querySelectorAll('.viewtabs a'))a.toggleAttribute('aria-current',a.hash===(ug?'#underground':'#surface'));
     if(ug){draw();renderTable()}
   }
+  syncDitchVisibility();
   window.addEventListener('hashchange',switchView);switchView();
 })();
