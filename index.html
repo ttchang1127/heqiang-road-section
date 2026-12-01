@@ -37,6 +37,15 @@
 .scene-toolbar label{display:inline-flex;align-items:center;gap:7px}
 .scene-toolbar select,.scene-toolbar input[type=number]{font:inherit;border:1px solid #aabdbf;border-radius:6px;padding:5px 7px;background:white;color:#203e46}
 .scene-toolbar input[type=number]{width:5.7em}.scene-toolbar input[type=range]{width:clamp(120px,20vw,260px);accent-color:#087a72}
+.scene-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(205px,244px)}
+.scene-layers{min-width:0;max-height:660px;overflow:auto;border-left:1px solid #d9e3e3;padding:12px 15px}
+.scene-layers h3{font-size:16px;margin:0}
+.scene-layers-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.scene-layer-group{margin:12px 0 0;padding:0;border:0;border-top:1px solid #d9e3e3;min-width:0}
+.scene-layer-group legend{font-size:14px;font-weight:700;color:#496670;padding-right:7px}
+.scene-layer-group label{display:flex;align-items:center;gap:7px;min-height:29px;font-size:14px;overflow-wrap:anywhere}
+.scene-layer-group input{margin:0;accent-color:#087a72;flex:none}
+.scene-layer-group .swatch{margin:0;flex:none}
 #sceneStage{height:clamp(360px,57vw,660px);position:relative;background:#edf1ef}
 #sceneStage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #sceneStage canvas:active{cursor:grabbing}
@@ -44,8 +53,9 @@
 .scene-details{font-variant-numeric:tabular-nums}
 .scene-key{display:flex;gap:8px 18px;flex-wrap:wrap;padding:8px 20px;color:#496670;font-size:14px}
 .scene-key span{display:flex;align-items:center;gap:5px}.scene-key .swatch{margin-right:1px}
+@media(max-width:740px){.scene-body{grid-template-columns:1fr}.scene-layers{border-left:0;border-top:1px solid #d9e3e3;max-height:none}}
 @media(max-width:560px){#sceneStage{height:420px}.scene-toolbar{padding-inline:12px}}
-@media print{.scene-toolbar,#sceneMessage{display:none}}
+@media print{.scene-toolbar,#sceneMessage,.scene-layers{display:none}.scene-body{display:block}}
 </style><main><header><div><h1>和強路標準斷面</h1><p>西往東看 · 右半幅（南側） · 由道路中心向路權線量測</p></div><div class="tools">
 <button id="saveLayout" type="button">儲存配置</button>
 <button id="loadLayout" type="button" title="載入後會套用檔案內的配置">載入配置</button>
@@ -92,14 +102,20 @@
 <section id="road3d" class="card" hidden>
   <div class="heading"><div><h2>3D 模擬</h2><p>和強路右半幅 · <span id="sceneExtent">沿道路 5.00 m</span></p></div></div>
   <div class="scene-toolbar">
-    <label>顯示 <select id="sceneMode"><option value="surface">地面</option><option value="underground">地下透視</option><option value="cut">Z 剖切</option></select></label>
+    <label>顯示 <select id="sceneMode"><option value="all">地上＋地下</option><option value="surface">地面</option><option value="underground">地下透視</option><option value="cut">Z 剖切</option></select></label>
     <label>視角 <select id="sceneCamera"><option value="oblique">斜俯視</option><option value="top">俯視</option><option value="front">沿線看斷面</option></select></label>
     <button type="button" id="sceneFit">重設視角</button>
     <label id="sceneCutControls" hidden>剖切 Z（m） <input id="sceneCutValue" type="number" step="0.01" max="0"></label>
     <input id="sceneCutSlider" type="range" min="0" max="5" step="0.01" aria-label="3D 剖切位置" hidden>
   </div>
   <p id="sceneMessage" role="status">正在載入 3D 模型…</p>
-  <div id="sceneStage"></div>
+  <div class="scene-body">
+    <div id="sceneStage"></div>
+    <aside class="scene-layers" aria-labelledby="sceneLayersTitle">
+      <div class="scene-layers-head"><h3 id="sceneLayersTitle">構件顯示</h3><button type="button" id="sceneShowAll">全部顯示</button></div>
+      <div id="sceneLayers"></div>
+    </aside>
+  </div>
   <div class="summary scene-details"><strong id="sceneSelection">點選構件查看尺寸</strong><span>X 橫向 · Y 向上 · Z 沿道路往負向</span></div>
   <div class="scene-key" aria-label="地面配色">
     <span><i class="swatch" style="background:#c9cdd1"></i>車道</span><span><i class="swatch" style="background:#eee8db"></i>人行道</span><span><i class="swatch" style="background:#c5d8b0"></i>植栽帶、分隔島</span>
@@ -190,4 +206,4 @@ parts[d.i-1][2]=d.left+move;if(d.right!==undefined)parts[d.i][2]=d.right-move;re
 svg.onpointerup=svg.onpointercancel=()=>{if(drag){drag=null;persistSurface();render()}};
 document.querySelector('#reset').onclick=()=>{parts=fresh();persistSurface();render()};
 document.querySelector('#download').onclick=()=>{const out=svg.cloneNode(true);out.querySelectorAll('.handle').forEach(h=>h.remove());out.setAttribute('width','1200');out.setAttribute('height','335');const url=URL.createObjectURL(new Blob([out.outerHTML],{type:'image/svg+xml'}));const a=document.createElement('a');a.href=url;a.download='和強路_右半幅標準斷面.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};render();
-</script><script src="section-sketch.js?v=planedges1"></script><script src="section-plan.js?v=planedges1"></script><script src="underground.js?v=scene1"></script></html>
+</script><script src="section-sketch.js?v=scene2"></script><script src="section-plan.js?v=planedges1"></script><script src="underground.js?v=scene2"></script></html>

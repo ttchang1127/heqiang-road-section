@@ -30,6 +30,17 @@
   function persistColors(){
     try{localStorage.setItem(colorKey,JSON.stringify(Object.fromEntries(colors)))}catch{}
   }
+  const sceneKey='heqiang-3d-hidden-v1';
+  const validSceneHidden=ids=>Array.isArray(ids)&&ids.every(id=>id==='sketches'||
+    initial.some(band=>band[0]!=='drain'&&band[0]===id));
+  let sceneHidden=new Set();
+  try{
+    const saved=JSON.parse(localStorage.getItem(sceneKey));
+    if(validSceneHidden(saved))sceneHidden=new Set(saved);
+  }catch{}
+  function persistSceneVisibility(){
+    try{localStorage.setItem(sceneKey,JSON.stringify([...sceneHidden]))}catch{}
+  }
   const validHidden=ids=>Array.isArray(ids)&&ids.every(id=>utilities.some(p=>p.id===id));
   let hidden=new Set();
   try{
@@ -342,6 +353,7 @@
       surface:serializeSurface(),
       utilities:items.map(({id,x,top,w,h})=>({id,x,top,w,h})),
       hidden:[...hidden],
+      sceneHidden:[...sceneHidden],
       colors:Object.fromEntries(colors),
       sketches:sketch.shapes,
       plan:plan.state,
@@ -372,13 +384,15 @@
       const drawings=sketch.readShapes(data.sketches);
       const restored=readUtilities(data.utilities,data.version===1);
       const restoredPlan=data.version===3?plan.read(data.plan):plan.defaults();
+      const restoredSceneHidden=data.sceneHidden??[];
       const restoredColors=readColors(data.colors??{});
-      if(!restored||!restoredPlan||!restoredColors||!surface||!drawings||!validHidden(data.hidden)||
+      if(!restored||!restoredPlan||!restoredColors||!surface||!drawings||!validHidden(data.hidden)||!validSceneHidden(restoredSceneHidden)||
          typeof data.snap!=='boolean')throw new Error('layout');
 
       parts=surface;persistSurface();
       items=restored;persist();
       hidden=new Set(data.hidden);persistVisibility();
+      sceneHidden=new Set(restoredSceneHidden);persistSceneVisibility();
       colors=restoredColors;persistColors();
       snapBox.checked=data.snap;snapBox.onchange();
       plan.replace(restoredPlan);
@@ -391,15 +405,31 @@
       fileStatus('無法載入。請選擇本工具儲存的有效配置 JSON 檔。',true);
     }
   };
+  function setSceneVisibility(keys,visible){
+    const components=[];
+    for(const key of keys){
+      const [kind,id]=key.split(':');
+      if(kind==='member')components.push(id);
+      else{
+        const muted=kind==='utility'?hidden:sceneHidden;
+        if(visible)muted.delete(id);
+        else muted.add(id);
+      }
+    }
+    if(components.length)sketch.setComponentVisibility(components,visible);
+    persistVisibility();persistSceneVisibility();syncDitch();renderTable();draw();
+  }
   function updateScene(){
-    const a=offsets(), ditch=ditchFootprint(a);
-    const bands=parts.map(([id,name,cm,color],index)=>({id,name,start:a[index]/100,w:cm/100,color}));
-    const facilities=items.filter(p=>!hidden.has(p.id)).map(p=>({
-      ...p,h:height(p),...plan.spanFor(p.id),color:colors.get(p.id)??p.color
+    const a=offsets(),ditch=ditchFootprint(a);
+    const bands=parts.map(([id,name,cm,color],index)=>({
+      id,name,start:a[index]/100,w:cm/100,color,visible:!sceneHidden.has(id)
     }));
-    if(showDitch)facilities.push({...ditch,...plan.spanFor('F'),top:0,h:.8});
+    const facilities=items.map(p=>({
+      ...p,h:height(p),...plan.spanFor(p.id),color:colors.get(p.id)??p.color,visible:!hidden.has(p.id)
+    }));
+    facilities.push({...ditch,...plan.spanFor('F'),top:0,h:.8,visible:showDitch});
     roadScene.setModel({
-      bands,facilities,sketches:sketch.shapes,
+      bands,facilities,sketches:sketch.shapes,showSketches:!sceneHidden.has('sketches'),
       length:plan.state.length,cut:plan.state.cut,width:a.at(-1)/100,row:limit/100,
       snap:snapBox.checked
     });
@@ -408,7 +438,7 @@
     if(roadScene){updateScene();return}
     if(sceneLoading)return;
     const script=document.createElement('script');
-    script.src='road-3d.js?v=scene1';
+    script.src='road-3d.js?v=scene2';
     sceneLoading=true;
     function fail(){
       sceneLoading=false;
@@ -418,7 +448,7 @@
     script.onload=()=>{
       sceneLoading=false;
       try{
-        roadScene=window.createRoad3D({changeCut:plan.goTo});
+        roadScene=window.createRoad3D({changeCut:plan.goTo,changeVisibility:setSceneVisibility});
         if(location.hash==='#3d')updateScene();
       }catch(error){console.error(error);fail()}
     };
