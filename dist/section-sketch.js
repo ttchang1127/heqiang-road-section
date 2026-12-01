@@ -2,7 +2,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   const el=id=>document.getElementById(id);
   const mode=el('penMode'),width=el('penWidth'),radius=el('penRadius'),side=el('penSide'),hint=el('penHint');
   const storeKey='heqiang-section-sketch-v1';
-  let shapes=[],selected=-1,points=[],hover=null;
+  let shapes=[],selected=-1,points=[],hover=null,translation=null;
   const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
   const chord=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   function problem(s){
@@ -29,7 +29,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     el('penBack').hidden=el('penCancel').hidden=!points.length;
     el('penDelete').hidden=selected<0;
     plot.classList.toggle('sketching',mode.value!=='move');
-    hint.textContent=message||(mode.value==='line'?'依序點選起點與轉折點，再按「完成折線」。兩點即可畫直線。':mode.value==='arc'?(points.length?'點選圓弧終點。':'設定中心線半徑 R 及彎向，再點選起點。'):selected>=0?'已選取線條，可修改參數或刪除。':'可選取已畫線條修改，或切換工具開始繪圖。');
+    hint.textContent=message||(mode.value==='line'?'依序點選起點與轉折點，再按「完成折線」。兩點即可畫直線。':mode.value==='arc'?(points.length?'點選圓弧終點。':'設定中心線半徑 R 及彎向，再點選起點。'):selected>=0?'已選取線條。按住線身可整條移動，也可修改參數或刪除。':'按住線身拖曳可整條移動，點一下可修改線條參數。');
   }
   function path(s,draft=false){
     if(s.pts.length<2||problem(s))return '';
@@ -60,12 +60,17 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     return [x,y].map(v=>Math.round(Math.round(v/step)*step*1000)/1000);
   }
   function pointerDown(e){
+    if(!e.isPrimary||translation)return true;
     if(e.button!==0)return false;
     if(mode.value==='move'){
       const target=e.target.closest('[data-shape]');
       selected=target?Number(target.dataset.shape):-1;
       if(target){
-        const s=shapes[selected];width.value=s.width;
+        const s=shapes[selected],bounds=target.querySelector('path').getBBox();
+        translation={id:e.pointerId,shape:s,original:s.pts,origin:toWorld(e),client:[e.clientX,e.clientY],started:false,
+          minDy:Math.min(0,-bounds.y),maxDy:Math.max(0,5-bounds.y-bounds.height)};
+        e.preventDefault();plot.setPointerCapture(e.pointerId);
+        width.value=s.width;
         if(s.kind==='arc'){radius.value=s.r;side.value=s.sweep}
       }
       controls();paint();return Boolean(target);
@@ -77,9 +82,33 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     points.push(p);hover=null;controls();paint();return true;
   }
   function pointerMove(e){
+    if(translation){
+      const t=translation;
+      if(t.id!==e.pointerId)return true;
+      if(!t.started&&Math.hypot(e.clientX-t.client[0],e.clientY-t.client[1])<3)return true;
+      t.started=true;plot.classList.add('moving-line');
+      const pos=toWorld(e),anchor=t.original[0];
+      let dx=pos[0]-t.origin[0],dy=pos[1]-t.origin[1];
+      if(snapBox.checked){
+        dx=Math.round((anchor[0]+dx)/snapStepM)*snapStepM-anchor[0];
+        dy=Math.round((anchor[1]+dy)/snapStepM)*snapStepM-anchor[1];
+      }
+      dy=Math.max(t.minDy,Math.min(t.maxDy,dy));
+      const mm=v=>Math.round(v*1000)/1000;
+      t.shape.pts=t.original.map(([x,y])=>[mm(x+dx),mm(y+dy)]);
+      paint();return true;
+    }
     if(mode.value==='move')return false;
     if(points.length){hover=world(e);paint()}return true;
   }
+  function pointerEnd(e){
+    if(!translation||e.pointerId!==translation.id)return false;
+    const t=translation;translation=null;plot.classList.remove('moving-line');
+    if(e.type!=='pointerup')t.shape.pts=t.original;
+    else if(t.started)persist();
+    redraw();return true;
+  }
+  plot.addEventListener('lostpointercapture',pointerEnd);
   mode.onchange=()=>{clearDraft();selected=-1;controls();paint()};
   el('penFinish').onclick=()=>{if(points.length>=2)finish(make('line',points))};
   el('penBack').onclick=()=>{points.pop();hover=null;controls();paint()};
@@ -96,8 +125,11 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   // Preserve the visible span of saved sketches if a utility that extended the scene moves away.
   function extent(sign){
     let value=-Infinity;
-    for(const s of shapes)for(const p of s.pts)value=Math.max(value,sign*p[0]+s.width/2);
+    for(const s of shapes){
+      const margin=s.width/2+(s.kind==='arc'?chord(...s.pts)/2:0);
+      for(const p of s.pts)value=Math.max(value,sign*p[0]+margin);
+    }
     return sign*value;
   }
-  return {paint,pointerDown,pointerMove,get minX(){return extent(-1)},get maxX(){return extent(1)}};
+  return {paint,pointerDown,pointerMove,pointerEnd,get minX(){return extent(-1)},get maxX(){return extent(1)}};
 }

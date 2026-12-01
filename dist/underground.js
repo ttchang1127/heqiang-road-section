@@ -119,7 +119,7 @@
   }
   function coords(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse())}
   plot.onpointerdown=e=>{
-    if(sketch.pointerDown(e))return;
+    if(moving||sketch.pointerDown(e))return;
     const target=e.target.closest('[data-utility]');if(!target||moving)return;
     const p=items.find(v=>v.id===target.dataset.utility);
     e.preventDefault();moving={p,id:e.pointerId,start:coords(e),x:p.x,top:p.top};
@@ -140,6 +140,7 @@
     draw();renderTable();
   };
   plot.onpointerup=plot.onpointercancel=e=>{
+    if(sketch.pointerEnd(e))return;
     if(!moving||moving.id!==e.pointerId)return;
     moving=null;persist();draw();
   };
