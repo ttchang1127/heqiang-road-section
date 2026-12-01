@@ -10,6 +10,11 @@
 #surfaceDitch,#ugObjects .visibility-cell input{width:18px;height:18px;accent-color:#116c68;cursor:pointer}
 #showDitchControl{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
 @media print{#fileStatus,#ugObjects .visibility-cell,#showDitchControl{display:none}}
+
+.color-control{display:inline-flex;align-items:center;gap:7px}
+.color-control .swatch{margin:0}
+#ugObjects .color-cell select{font:inherit;color:#20474c;background:white;border:1px solid #aabdbf;border-radius:5px;padding:3px}
+@media print{#ugObjects .color-cell{display:none}}
 </style><main><header><div><h1>和強路標準斷面</h1><p>西往東看 · 右半幅（南側） · 由道路中心向路權線量測</p></div><div class="tools">
 <button id="saveLayout" type="button">儲存配置</button>
 <button id="loadLayout" type="button" title="載入後會套用檔案內的配置">載入配置</button>
@@ -21,6 +26,7 @@
 <section class="card"><div class="heading"><div><h2>地下設施配置</h2><p>拖曳構件調整位置；下表可精確輸入中心偏距、頂深及外形尺寸。</p></div><button id="ugDownload">下載地下斷面 SVG</button></div>
 <div id="sketchBar" class="sketch-bar" role="group" aria-label="斷面繪圖工具">
 <label>工具 <select id="penMode"><option value="move">選取／移動</option><option value="line">直線／折線</option><option value="arc">圓弧</option></select></label>
+<label class="color-control">線色 <span id="penColorPreview" class="swatch" aria-hidden="true"></span><select id="penColor" aria-label="線色"></select></label>
 <label>線寬（m） <input id="penWidth" type="number" min="0.10" max="0.50" step="0.01" value="0.20"></label>
 <label id="radField" hidden>半徑 R（m） <input id="penRadius" type="number" min="0.001" step="any" value="1.00"></label>
 <label id="bendField" hidden>彎向 <select id="penSide"><option value="1">行進方向左側</option><option value="0">行進方向右側</option></select></label>
@@ -28,12 +34,24 @@
 </div><p class="hint" id="penHint" role="status">按住線身拖曳可整條移動，點一下可修改線條參數。</p>
 <div class="canvas" id="ugCanvas"><svg xmlns="http://www.w3.org/2000/svg" id="ugDrawing" aria-label="地面配置帶及地下設施相對位置，深度零至五公尺"></svg></div>
 <div class="summary"><strong id="ugSelection"></strong><span>單位 m　·　每格 0.20 × 0.20 m</span></div></section>
-<section class="card"><div class="heading"><h2>地下構件與尺寸</h2><button id="ugReset">還原地下初始配置</button></div><div class="tablewrap"><table id="ugObjects"><thead><tr><th>地下構件</th><th class="visibility-cell">顯示</th><th>中心距 CL（m）</th><th>頂深（m）</th><th>寬／管徑（m）</th><th>構件高（m）</th><th>底深（m）</th></tr></thead><tbody id="ugRows"></tbody><tfoot><tr><td>F　道路水溝 <a href="#surface">調整地面配置</a></td><td class="visibility-cell"><input type="checkbox" data-visibility="F" aria-label="顯示道路水溝" checked></td><td id="ditchCenter"></td><td>0.00</td><td id="ditchWidth"></td><td>0.80</td><td>0.80</td></tr></tfoot></table></div><p id="ugMsg" role="status"></p><p class="hint">取消勾選會在圖面和 SVG 中隱藏構件，尺寸與位置仍可編輯。中心偏距向右為正，頂深自地面向下量。箱溝以外廓占位，水管以圓形管徑表示。初始位置及頂深為試排；橫向灌溉溝預設從 CL 橫跨至 ROW。道路水溝頂面齊地、深 0.80 m，位置與寬度連動地面配置。吸附時，最近外緣可對齊格線或兩條格線的中點，直接輸入座標可精確定位。</p></section></div></main>
+<section class="card"><div class="heading"><h2>地下構件與尺寸</h2><button id="ugReset">還原地下初始配置</button></div><div class="tablewrap"><table id="ugObjects"><thead><tr><th>地下構件</th><th class="visibility-cell">顯示</th><th class="color-cell">顏色</th><th>中心距 CL（m）</th><th>頂深（m）</th><th>寬／管徑（m）</th><th>構件高（m）</th><th>底深（m）</th></tr></thead><tbody id="ugRows"></tbody><tfoot><tr><td><span id="ditchSwatch" class="swatch" style="background:#246878" aria-hidden="true"></span>F　道路水溝 <a href="#surface">調整地面配置</a></td><td class="visibility-cell"><input type="checkbox" data-visibility="F" aria-label="顯示道路水溝" checked></td><td class="color-cell"><select id="ditchColor" data-color="F" aria-label="道路水溝顏色"></select></td><td id="ditchCenter"></td><td>0.00</td><td id="ditchWidth"></td><td>0.80</td><td>0.80</td></tr></tfoot></table></div><p id="ugMsg" role="status"></p><p class="hint">取消勾選會在圖面和 SVG 中隱藏構件，尺寸與位置仍可編輯。中心偏距向右為正，頂深自地面向下量。箱溝以外廓占位，水管以圓形管徑表示。初始位置及頂深為試排；橫向灌溉溝預設從 CL 橫跨至 ROW。道路水溝頂面齊地、深 0.80 m，位置與寬度連動地面配置。吸附時，最近外緣可對齊格線或兩條格線的中點，直接輸入座標可精確定位。</p></section></div></main>
 <script>
+const sectionColors=[
+  ['黑','#263238'],['灰','#646d76'],['淺灰','#a4afb9'],['棕','#795548'],
+  ['紅','#d0353a'],['橘','#e66a16'],['金黃','#cb9200'],['橄欖綠','#778521'],
+  ['綠','#238347'],['青綠','#008675'],['青','#008b9f'],['天藍','#368fca'],
+  ['藍','#345cbd'],['紫','#7454ac'],['洋紅','#a12e7a'],['粉紅','#d45483']
+];
+const validSectionColor=value=>sectionColors.some(([,hex])=>hex===value);
+function colorOptions(value=''){
+  return [['原色',''],...sectionColors].map(([label,hex])=>
+    '<option value="'+hex+'"'+(value===hex?' selected':'')+'>'+label+'</option>'
+  ).join('');
+}
 const initial=[['median','中央分隔島',220,'#adc7ad'],['inner','快車道',300,'#647780'],['outer','外側車道',320,'#71858c'],['drain','水溝',80,'#80bcc9'],['green','公設植栽帶',180,'#8bb89c'],['walk','人行道',250,'#d3ba95']];
 const surfaceKey='heqiang-surface-layout-v1';
 const fresh=()=>initial.map(v=>v.slice());
-let parts=fresh(),drag=null,showDitch=true;
+let parts=fresh(),drag=null,showDitch=true,ditchDisplayColor;
 const limit=1350,minWidth=1,svg=document.querySelector('#drawing'),rows=document.querySelector('#rows');
 const f=v=>(v/100).toFixed(2),lane=p=>p&&['inner','outer'].includes(p[0]);
 function offsets(){
@@ -71,7 +89,8 @@ function dim(v,w,y,label,col){const s=x(v),e=x(w);return line(s,y,e,y,col)+line(
 g+=dim(0,limit,42,'右半幅路權 13.50 m','#215f63')+dim(0,total,86,'配置總寬 '+f(total)+' m','#435c68');
 for(let i=0;i<a.length;i++)g+=line(x(a[i]),108,x(a[i]),181,'#acbabb','stroke-dasharray="3 3"');
 for(let i=0;i<parts.length;i++){const [id,name,w,col]=parts[i],s=x(a[i]),e=x(a[i+1]),m=(s+e)/2;g+=dim(a[i],a[i+1],129,f(w),'#344d54');if(id==='drain'&&!showDitch)continue;if(e-s>33)g+=txt(m,165,name,e-s>88?18:14);let y=lane(parts[i])?207:198;
-if(id==='drain'){g+='<g data-surface-ditch="F"><path d="M'+s+' 207 V246 H'+e+' V207 Z" fill="'+col+'" stroke="#627e82"/><path d="M'+(s+(e-s)*.16)+' 207 V237 H'+(e-(e-s)*.16)+' V207" fill="#edf7fa" stroke="#627e82"/>'+line(s,207,e,207,'#456972','stroke-dasharray="4 3"')+'</g>'}
+if(id==='drain'){const fill=ditchDisplayColor??col,edge=ditchDisplayColor??'#627e82';
+g+='<g data-surface-ditch="F"><path d="M'+s+' 207 V246 H'+e+' V207 Z" fill="'+fill+'" stroke="'+edge+'"/><path d="M'+(s+(e-s)*.16)+' 207 V237 H'+(e-(e-s)*.16)+' V207" fill="#edf7fa" stroke="'+edge+'"/>'+line(s,207,e,207,'#456972','stroke-dasharray="4 3"')+'</g>'}
 else{g+='<rect x="'+s+'" y="'+y+'" width="'+(e-s)+'" height="'+(246-y)+'" fill="'+col+'" stroke="#5b7171"/>';if((id==='median'||id==='green')&&e-s>36){for(let k=s+14;k<e-12;k+=25)g+='<path d="M'+(k-5)+' 197 l5 -9 l2 9 l4 -6" stroke="#548062" fill="none"/>'}if(id==='walk')for(let k=s+15;k<e;k+=27)g+=line(k,y,k-4,y+7,'#9e896e')}
 }g+='<rect x="'+L+'" y="247" width="'+(x(total)-L)+'" height="10" fill="url(#soil)"/>';
 for(let j=0;j<a.length;j++){const s=x(a[j]);if(lane(parts[j-1])||lane(parts[j])){g+=line(s,183,s,207,'#354c57','stroke-dasharray="3 2"')+'<circle cx="'+s+'" cy="207" r="3.5" fill="white" stroke="#354c57"/>'}
@@ -94,4 +113,4 @@ parts[d.i-1][2]=d.left+move;if(d.right!==undefined)parts[d.i][2]=d.right-move;re
 svg.onpointerup=svg.onpointercancel=()=>{if(drag){drag=null;persistSurface();render()}};
 document.querySelector('#reset').onclick=()=>{parts=fresh();persistSurface();render()};
 document.querySelector('#download').onclick=()=>{const out=svg.cloneNode(true);out.querySelectorAll('.handle').forEach(h=>h.remove());out.setAttribute('width','1200');out.setAttribute('height','335');const url=URL.createObjectURL(new Blob([out.outerHTML],{type:'image/svg+xml'}));const a=document.createElement('a');a.href=url;a.download='和強路_右半幅標準斷面.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};render();
-</script><script src="section-sketch.js?v=layout1"></script><script src="underground.js?v=wells2"></script></html>
+</script><script src="section-sketch.js?v=palette3"></script><script src="underground.js?v=palette3"></script></html>

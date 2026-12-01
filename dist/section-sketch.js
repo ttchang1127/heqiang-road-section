@@ -1,6 +1,14 @@
 function createSectionSketch({plot,redraw,toWorld,inFrame}){
   const el=id=>document.getElementById(id);
   const mode=el('penMode'),width=el('penWidth'),radius=el('penRadius'),side=el('penSide'),hint=el('penHint');
+  const color=el('penColor'), preview=el('penColorPreview');
+  const defaultStroke='#9d3d58';
+  color.innerHTML=colorOptions();
+  function showColor(value=''){
+    color.value=value;
+    preview.style.backgroundColor=value||defaultStroke;
+  }
+  showColor();
   const storeKey='heqiang-section-sketch-v1';
   let shapes=[],selected=-1,points=[],hover=null,translation=null;
   const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
@@ -20,6 +28,10 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     if(!s||!['line','arc'].includes(s.kind)||!Array.isArray(s.pts)||s.pts.length<2||
        !s.pts.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return null;
     const shape={kind:s.kind,pts:s.pts.map(p=>p.slice()),width:s.width};
+    if(s.color!==undefined){
+      if(!validSectionColor(s.color))return null;
+      shape.color=s.color;
+    }
     if(s.kind==='arc'){
       if(s.pts.length!==2||![0,1].includes(s.sweep))return null;
       shape.r=s.r;shape.sweep=s.sweep;
@@ -38,6 +50,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   function persist(){try{localStorage.setItem(storeKey,JSON.stringify(shapes))}catch{}}
   function make(kind,pts){
     const shape={kind,pts,width:width.valueAsNumber};
+    if(color.value)shape.color=color.value;
     if(kind==='arc'){
       shape.r=radius.valueAsNumber;
       shape.sweep=Number(side.value);
@@ -57,7 +70,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     if(s.pts.length<2||problem(s))return '';
     const [a,b]=s.pts;
     const d=s.kind==='arc'?'M '+a.join(' ')+' A '+s.r+' '+s.r+' 0 0 '+s.sweep+' '+b.join(' '):'M '+s.pts.map(p=>p.join(' ')).join(' L ');
-    return '<path d="'+d+'" fill="none" stroke="#9d3d58" stroke-width="'+s.width+'" stroke-linecap="round" stroke-linejoin="round" '+(draft?'opacity=".65"':'')+'/>';
+    return '<path d="'+d+'" fill="none" stroke="'+(s.color??defaultStroke)+'" stroke-width="'+s.width+'" stroke-linecap="round" stroke-linejoin="round" '+(draft?'opacity=".65"':'')+'/>';
   }
   function paint(){
     const g=plot.querySelector('.sketch-layer');if(!g)return;
@@ -92,7 +105,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
         translation={id:e.pointerId,shape:s,original:s.pts,origin:toWorld(e),client:[e.clientX,e.clientY],started:false,
           minDy:Math.min(0,-bounds.y),maxDy:Math.max(0,5-bounds.y-bounds.height)};
         e.preventDefault();plot.setPointerCapture(e.pointerId);
-        width.value=s.width;
+        width.value=s.width;showColor(s.color);
         if(s.kind==='arc'){radius.value=s.r;side.value=s.sweep}
       }
       controls();paint();return Boolean(target);
@@ -136,10 +149,11 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   el('penBack').onclick=()=>{points.pop();hover=null;controls();paint()};
   el('penCancel').onclick=()=>{clearDraft();controls();paint()};
   el('penDelete').onclick=()=>{if(selected>=0){shapes.splice(selected,1);selected=-1;persist();controls();redraw()}};
-  for(const field of [width,radius,side])field.onchange=()=>{
+  for(const field of [width,radius,side,color])field.onchange=()=>{
+    showColor(color.value);
     if(selected<0){controls(problem(make(mode.value,points)));paint();return}
     const prior=shapes[selected],s=make(prior.kind,prior.pts),msg=problem(s);
-    if(msg){width.value=prior.width;if(prior.kind==='arc')radius.value=prior.r;controls(msg);return}
+    if(msg){width.value=prior.width;showColor(prior.color);if(prior.kind==='arc')radius.value=prior.r;controls(msg);return}
     shapes[selected]=s;persist();controls();redraw();
   };
   plot.addEventListener('pointerleave',()=>{if(hover){hover=null;paint()}});
