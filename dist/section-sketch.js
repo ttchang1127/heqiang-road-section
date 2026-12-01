@@ -226,6 +226,16 @@ function createSectionSketch({plot,redraw,toWorld,inFrame,navigateTo}){
   registry.onclick=e=>{
     if(e.target.matches('[data-member-locate]'))selectComponent(e.target.closest('tr').dataset.member,true);
   };
+  function setComponentVisibility(ids,visible){
+    const selected=new Set(ids);
+    for(const shape of shapes){
+      if(selected.has(shape.component?.id))shape.component.visible=visible;
+    }
+    for(const row of registry.rows){
+      if(selected.has(row.dataset.member))row.querySelector('[data-member-visible]').checked=visible;
+    }
+    persist();controls();
+  }
   registry.onchange=e=>{
     const row=e.target.closest('tr');
     const member=shapes.find(s=>s.component?.id===row?.dataset.member)?.component;
@@ -236,7 +246,8 @@ function createSectionSketch({plot,redraw,toWorld,inFrame,navigateTo}){
       member.name=name;e.target.value=name;
       row.querySelector('[data-member-visible]').setAttribute('aria-label','顯示 '+name);
     }else if(e.target.matches('[data-member-visible]')){
-      member.visible=e.target.checked;
+      setComponentVisibility([member.id],e.target.checked);
+      redraw();return;
     }
     persist();controls();redraw();
   };
@@ -370,7 +381,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame,navigateTo}){
     persist();renderComponents();controls();
   }
   return {
-    paint,pointerDown,pointerMove,pointerEnd,readShapes,replaceShapes,setSection,moveOnPlan,savePlanMove,
+    paint,pointerDown,pointerMove,pointerEnd,readShapes,replaceShapes,setSection,moveOnPlan,savePlanMove,setComponentVisibility,
     get shapes(){return shapes},
     get minX(){return extent(-1)},
     get maxX(){return extent(1)}
