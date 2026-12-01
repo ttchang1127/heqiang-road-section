@@ -77,7 +77,8 @@
   const unit=62, ground=83, left=68, bottom=ground+5*unit;
   const plan=createSectionPlan({
     unit,left,ids:form.map(p=>p.id),snapAxis,selectItem:select,
-    selectComponent(id){sketch.selectComponent(id)},
+    moveComponent(shape,points,z){sketch.moveOnPlan(shape,points,z)},
+    saveComponents(){sketch.savePlanMove()},
     moveItem(id,x){items.find(p=>p.id===id).x=x},
     changed(refreshTable,saveUtilities){
       if(saveUtilities)persist();
@@ -154,7 +155,7 @@
     sketch.setSection(plan.state.cut);
     sketch.paint();
     plan.draw({
-      frame,bands,active,sketches:sketch.shapes,
+      frame,bands,sketches:sketch.shapes,
       footprints:drawingOrder.filter(p=>!hidden.has(p.id)).map(p=>({...p,color:colors.get(p.id)??p.color}))
     });
     updateSliceStatus();
