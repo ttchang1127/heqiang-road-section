@@ -21,6 +21,9 @@
 .plan-controls input[type=number]{width:6em}
 .plan-controls input[type=range]{width:clamp(100px,16vw,280px);accent-color:#087a72}
 #planDrawing [data-plan-item],#planDrawing [data-plan-component]{cursor:grab;touch-action:none}
+#planDrawing [data-plan-edge^="x"]{cursor:ew-resize;touch-action:none}
+#planDrawing [data-plan-edge^="z"]{cursor:ns-resize;touch-action:none}
+@media print{[data-plan-edge],[data-plan-handle]{display:none}}
 #ugRows .slice-status{color:#536d73;font-size:14px}
 @media print{.plan-controls,#planDownload{display:none}#planCanvas{overflow:visible}#planDrawing{min-width:0!important}}
 
@@ -39,7 +42,7 @@
 <div id="underground" hidden>
 <section class="card">
   <div class="heading">
-    <div><h2>平面配置（X–Z）</h2><p>點選構件，按住拖曳可調整 X 與 Z。用滑桿切換下方斷面。</p></div>
+    <div><h2>平面配置（X–Z）</h2><p>點選構件邊線顯示尺寸，拖邊調整長寬，拖內部移動。用滑桿切換斷面。</p></div>
     <button id="planDownload" type="button">下載平面 SVG</button>
   </div>
   <div class="plan-controls">
@@ -71,7 +74,7 @@
   <div class="heading"><h2>自繪構件</h2></div>
   <div class="tablewrap"><table><thead><tr><th>名稱</th><th>類型</th><th>剖切 Z（m）</th><th>顯示</th><th>編輯</th></tr></thead><tbody id="customRows"></tbody></table></div>
 </section>
-<section class="card"><div class="heading"><h2>地下構件與尺寸</h2><button id="ugReset">還原地下初始配置</button></div><div class="tablewrap"><table id="ugObjects"><thead><tr><th>地下構件</th><th class="visibility-cell">顯示</th><th class="color-cell">顏色</th><th>中心距 CL（m）</th><th>頂深（m）</th><th>寬／管徑（m）</th><th>構件高（m）</th><th>底深（m）</th><th>Z 起點（m）</th><th>Z 終點（m）</th><th>剖切狀態</th></tr></thead><tbody id="ugRows"></tbody><tfoot><tr><td><span id="ditchSwatch" class="swatch" style="background:#246878" aria-hidden="true"></span>F　道路水溝 <a href="#surface">調整地面配置</a></td><td class="visibility-cell"><input type="checkbox" data-visibility="F" aria-label="顯示道路水溝" checked></td><td class="color-cell"><select id="ditchColor" data-color="F" aria-label="道路水溝顏色"></select></td><td id="ditchCenter"></td><td>0.00</td><td id="ditchWidth"></td><td>0.80</td><td>0.80</td><td>0.00</td><td id="ditchZEnd"></td><td id="ditchSlice"></td></tr></tfoot></table></div><p id="ugMsg" role="status"></p><p class="hint">Z 起訖沿道路由 0 向負值量測。範圍包含剖切位置的構件才會顯示於斷面。取消勾選會在平面、斷面和 SVG 中隱藏構件。中心偏距向右為正，頂深自地面向下量。箱溝以外廓占位，水管以圓形管徑表示。初始位置、頂深與局部構件的 Z 範圍為試排；橫向灌溉溝預設從 CL 橫跨至 ROW。道路水溝頂面齊地、深 0.80 m，位置與寬度連動地面配置。吸附時，最近外緣可對齊格線或兩條格線的中點，直接輸入座標可精確定位。</p></section></div></main>
+<section class="card"><div class="heading"><h2>地下構件與尺寸</h2><button id="ugReset">還原地下初始配置</button></div><div class="tablewrap"><table id="ugObjects"><thead><tr><th>地下構件</th><th class="visibility-cell">顯示</th><th class="color-cell">顏色</th><th>中心距 CL（m）</th><th>頂深（m）</th><th>寬／管徑（m）</th><th>構件高（m）</th><th>底深（m）</th><th>Z 起點（m）</th><th>Z 終點（m）</th><th>剖切狀態</th></tr></thead><tbody id="ugRows"></tbody><tfoot><tr><td><span id="ditchSwatch" class="swatch" style="background:#246878" aria-hidden="true"></span>F　道路水溝 <a href="#surface">調整地面配置</a></td><td class="visibility-cell"><input type="checkbox" data-visibility="F" aria-label="顯示道路水溝" checked></td><td class="color-cell"><select id="ditchColor" data-color="F" aria-label="道路水溝顏色"></select></td><td id="ditchCenter"></td><td>0.00</td><td id="ditchWidth"></td><td>0.80</td><td>0.80</td><td><input id="ditchZStart" data-z="start" type="number" min="-1000" max="0" step="0.01" aria-label="道路水溝 Z 起點"></td><td><input id="ditchZEnd" data-z="end" type="number" min="-1000" max="0" step="0.01" aria-label="道路水溝 Z 終點"></td><td id="ditchSlice"></td></tr></tfoot></table></div><p id="ugMsg" role="status"></p><p class="hint">Z 起訖沿道路由 0 向負值量測。範圍包含剖切位置的構件才會顯示於斷面。取消勾選會在平面、斷面和 SVG 中隱藏構件。中心偏距向右為正，頂深自地面向下量。箱溝以外廓占位，水管以圓形管徑表示。初始位置、頂深與局部構件的 Z 範圍為試排；橫向灌溉溝預設從 CL 橫跨至 ROW。道路水溝頂面齊地、深 0.80 m，橫向位置與寬度連動地面配置。吸附時，最近外緣可對齊格線或兩條格線的中點，直接輸入座標可精確定位。</p></section></div></main>
 <script>
 function escapeMarkup(value){
   const entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
@@ -156,4 +159,4 @@ parts[d.i-1][2]=d.left+move;if(d.right!==undefined)parts[d.i][2]=d.right-move;re
 svg.onpointerup=svg.onpointercancel=()=>{if(drag){drag=null;persistSurface();render()}};
 document.querySelector('#reset').onclick=()=>{parts=fresh();persistSurface();render()};
 document.querySelector('#download').onclick=()=>{const out=svg.cloneNode(true);out.querySelectorAll('.handle').forEach(h=>h.remove());out.setAttribute('width','1200');out.setAttribute('height','335');const url=URL.createObjectURL(new Blob([out.outerHTML],{type:'image/svg+xml'}));const a=document.createElement('a');a.href=url;a.download='和強路_右半幅標準斷面.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};render();
-</script><script src="section-sketch.js?v=combine1"></script><script src="section-plan.js?v=combine1"></script><script src="underground.js?v=combine1"></script></html>
+</script><script src="section-sketch.js?v=planedges1"></script><script src="section-plan.js?v=planedges1"></script><script src="underground.js?v=planedges1"></script></html>
