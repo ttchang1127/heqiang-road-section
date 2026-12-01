@@ -10,7 +10,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   }
   showColor();
   const storeKey='heqiang-section-sketch-v1';
-  let shapes=[],selected=-1,points=[],hover=null,translation=null;
+  let shapes=[],selected=-1,points=[],hover=null,translation=null,sectionZ=-10;
   const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
   const chord=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   function problem(s){
@@ -27,7 +27,9 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   function readShape(s){
     if(!s||!['line','arc'].includes(s.kind)||!Array.isArray(s.pts)||s.pts.length<2||
        !s.pts.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return null;
-    const shape={kind:s.kind,pts:s.pts.map(p=>p.slice()),width:s.width};
+    const z=s.z??-10;
+    if(!Number.isFinite(z)||z>0||z< -1000)return null;
+    const shape={kind:s.kind,pts:s.pts.map(p=>p.slice()),width:s.width,z};
     if(s.color!==undefined){
       if(!validSectionColor(s.color))return null;
       shape.color=s.color;
@@ -49,7 +51,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   }catch{}
   function persist(){try{localStorage.setItem(storeKey,JSON.stringify(shapes))}catch{}}
   function make(kind,pts){
-    const shape={kind,pts,width:width.valueAsNumber};
+    const shape={kind,pts,width:width.valueAsNumber,z:sectionZ};
     if(color.value)shape.color=color.value;
     if(kind==='arc'){
       shape.r=radius.valueAsNumber;
@@ -74,7 +76,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   }
   function paint(){
     const g=plot.querySelector('.sketch-layer');if(!g)return;
-    let art=shapes.map((s,i)=>'<g data-shape="'+i+'"><title>'+(s.kind==='arc'?'圓弧 R '+s.r+' m':'折線')+' · 線寬 '+s.width+' m</title>'+path(s)+'</g>').join('');
+    let art=shapes.map((s,i)=>s.z===sectionZ?'<g data-shape="'+i+'"><title>'+(s.kind==='arc'?'圓弧 R '+s.r+' m':'折線')+' · 線寬 '+s.width+' m</title>'+path(s)+'</g>':'').join('');
     const marks=selected>=0?shapes[selected].pts:points;
     let draft='';
     if(points.length){
@@ -167,6 +169,13 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     }
     return sign*value;
   }
+  function setSection(z){
+    if(z===sectionZ)return;
+    sectionZ=z;selected=-1;
+    const hadDraft=points.length>0;
+    clearDraft();
+    controls(hadDraft?'已切換剖切位置，請在此位置重新點選起點。':undefined);
+  }
   function replaceShapes(restored){
     shapes=restored;
     selected=-1;clearDraft();
@@ -174,7 +183,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
     controls();persist();
   }
   return {
-    paint,pointerDown,pointerMove,pointerEnd,readShapes,replaceShapes,
+    paint,pointerDown,pointerMove,pointerEnd,readShapes,replaceShapes,setSection,
     get shapes(){return shapes},
     get minX(){return extent(-1)},
     get maxX(){return extent(1)}
