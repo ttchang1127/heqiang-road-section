@@ -10,7 +10,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   }
   showColor();
   const storeKey='heqiang-section-sketch-v1';
-  let shapes=[],selected=-1,points=[],hover=null,translation=null,sectionZ=-10;
+  let shapes=[],selected=-1,points=[],hover=null,translation=null,sectionZ=defaultSectionZ;
   const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
   const chord=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   function problem(s){
@@ -27,7 +27,7 @@ function createSectionSketch({plot,redraw,toWorld,inFrame}){
   function readShape(s){
     if(!s||!['line','arc'].includes(s.kind)||!Array.isArray(s.pts)||s.pts.length<2||
        !s.pts.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return null;
-    const z=s.z??-10;
+    const z=s.z??defaultSectionZ;
     if(!Number.isFinite(z)||z>0||z< -1000)return null;
     const shape={kind:s.kind,pts:s.pts.map(p=>p.slice()),width:s.width,z};
     if(s.color!==undefined){
