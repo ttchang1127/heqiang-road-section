@@ -136,7 +136,7 @@
   <div class="scene-key" aria-label="地面配色">
     <span><i class="swatch" style="background:#c9cdd1"></i>車道</span><span><i class="swatch" style="background:#eee8db"></i>人行道</span><span><i class="swatch" style="background:#c5d8b0"></i>植栽帶、分隔島</span>
   </div>
-  <p class="hint">拖曳旋轉，右鍵拖曳平移，滾輪縮放。地面以 Y＝0 表示。路面厚度、溝壁及配景為示意。</p>
+  <p class="hint">拖曳旋轉，右鍵拖曳平移，滾輪縮放。自繪直線、折線的線寬即為 3D 管體外徑。地面以 Y＝0 表示。路面厚度、溝壁及配景為示意。</p>
 </section></main>
 <script>
 function escapeMarkup(value){
@@ -289,4 +289,4 @@ svg.onpointerup=svg.onpointercancel=e=>{
 };
 document.querySelector('#reset').onclick=()=>{parts=fresh();persistSurface();render()};
 document.querySelector('#download').onclick=()=>{const out=svg.cloneNode(true);out.querySelectorAll('.handle').forEach(h=>h.remove());out.setAttribute('width','1200');out.setAttribute('height','335');const url=URL.createObjectURL(new Blob([out.outerHTML],{type:'image/svg+xml'}));const a=document.createElement('a');a.href=url;a.download='和強路_右半幅標準斷面.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};render();
-</script><script src="section-sketch.js?v=scene2"></script><script src="section-plan.js?v=transformer1"></script><script src="underground.js?v=transformer1"></script></html>
+</script><script src="section-sketch.js?v=scene2"></script><script src="section-plan.js?v=transformer1"></script><script src="underground.js?v=sketch-pipes1"></script></html>
