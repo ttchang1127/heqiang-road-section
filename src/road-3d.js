@@ -1,8 +1,8 @@
 import {
-  AmbientLight, BoxGeometry, BufferGeometry, CircleGeometry, Color, CylinderGeometry,
+  AmbientLight, BoxGeometry, BufferGeometry, Color, CylinderGeometry,
   DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial,
   LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, OrthographicCamera, PlaneGeometry,
-  Raycaster, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer
+  Raycaster, Scene, SphereGeometry, TorusGeometry, Vector2, Vector3, WebGLRenderer
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -13,20 +13,24 @@ const viewDirections={
   oblique:[.80,.78,1], top:[0,1,.0001], front:[0,0,1]
 };
 
-function linePoints(sketch){
-  if(sketch.kind!=='arc')return sketch.pts;
+function arcPath(sketch){
+  if(sketch.kind!=='arc')return null;
   const [[x0,y0],[x1,y1]]=sketch.pts;
   const dx=x1-x0, dy=y1-y0, chord=Math.hypot(dx,dy);
-  if(!chord)return sketch.pts;
-  const offset=Math.sqrt(Math.max(0,sketch.r**2-chord**2/4))*(sketch.sweep?1:-1);
+  if(!chord)return null;
+  const ratio=Math.min(1,chord/2/sketch.r), direction=sketch.sweep?1:-1;
+  const offset=sketch.r*Math.sqrt(1-ratio**2)*direction;
   const cx=(x0+x1)/2-dy*offset/chord, cy=(y0+y1)/2+dx*offset/chord;
   const begin=Math.atan2(y0-cy,x0-cx);
-  let angle=Math.atan2(y1-cy,x1-cx)-begin;
-  if(sketch.sweep&&angle<0)angle+=2*Math.PI;
-  if(!sketch.sweep&&angle>0)angle-=2*Math.PI;
+  return {cx,cy,begin,angle:2*Math.asin(ratio)*direction};
+}
+
+function linePoints(sketch,arc=arcPath(sketch)){
+  if(!arc)return sketch.pts;
   return Array.from({length:33},(_,i)=>{
-    const theta=begin+angle*i/32;
-    return [cx+sketch.r*Math.cos(theta),cy+sketch.r*Math.sin(theta)];
+    if(i===0||i===32)return sketch.pts[i/32];
+    const theta=arc.begin+arc.angle*i/32;
+    return [arc.cx+sketch.r*Math.cos(theta),arc.cy+sketch.r*Math.sin(theta)];
   });
 }
 
@@ -185,54 +189,47 @@ function createRoad3D({changeCut,changeVisibility}){
   }
   function sketchPipe(s,material,info){
     const radius=s.width/2;
-    const roundedJoint=new SphereGeometry(radius,24,12);
+    const joint=new SphereGeometry(radius,24,12);
+    function add(geometry,x,y){
+      const mesh=new Mesh(geometry,material);
+      mesh.position.set(x,-y,s.z);
+      mesh.userData.info=info;
+      world.add(mesh);
+      return mesh;
+    }
+    const arc=arcPath(s);
+    if(arc&&s.r>radius){
+      const bend=new TorusGeometry(s.r,radius,24,48,Math.abs(arc.angle));
+      // Sketch depth grows downward, so the two arc angles reverse in world Y.
+      add(bend,arc.cx,arc.cy).rotation.z=Math.min(-arc.begin,-arc.begin-arc.angle);
+      for(const [x,y] of s.pts)add(joint,x,y);
+      return;
+    }
+    // Very tight bends use the same overlapping round segments as a polyline.
+    const points=linePoints(s,arc);
     let tube;
-    for(const [i,[x,y]] of s.pts.entries()){
-      const previous=s.pts[i-1];
+    for(const [i,[x,y]] of points.entries()){
+      const previous=points[i-1];
       if(previous){
         const [px,py]=previous;
         const dx=x-px, dy=py-y, length=Math.hypot(dx,dy);
         if(!length)continue;
         tube??=new CylinderGeometry(radius,radius,1,24,1,true);
-        const segment=new Mesh(tube,material);
-        segment.position.set((px+x)/2,-(py+y)/2,s.z);
+        const segment=add(tube,(px+x)/2,(py+y)/2);
         segment.rotation.z=Math.atan2(-dx,dy);
         segment.scale.y=length;
-        segment.userData.info=info;
-        world.add(segment);
       }
-      const joint=new Mesh(roundedJoint,material);
-      joint.position.set(x,-y,s.z);
-      joint.userData.info=info;
-      world.add(joint);
+      add(joint,x,y);
     }
   }
   function sketchShape(s){
     if((s.component?s.component.visible===false:!model.showSketches)||s.z< -model.length||s.z>0||
        (mode.value==='cut'&&s.z<model.cut)||(frontSection()&&s.z!==model.cut))return;
     const arc=s.kind==='arc', tint=s.color??'#9d3d58';
-    const name=s.component?.name??(arc?'自繪圓弧':s.pts.length===2?'自繪直管':'自繪折管');
+    const name=s.component?.name??(arc?'自繪弧形管':s.pts.length===2?'自繪直管':'自繪折管');
     const info={id:s.component?.id??s,name,
-      detail:(arc?'線寬 ':'外徑 Ø ')+s.width.toFixed(2)+' m · Z '+s.z.toFixed(2)+' m'+(arc?' · R '+s.r.toFixed(2)+' m':'')};
-    if(!arc){
-      sketchPipe(s,new MeshLambertMaterial({color:tint}),info);
-      return;
-    }
-    const points=linePoints(s);
-    const material=new MeshBasicMaterial({color:tint,side:DoubleSide});
-    function add(geometry,x,y,angle=0){
-      const mesh=new Mesh(geometry,material);
-      mesh.position.set(x,-y,s.z-.001);
-      mesh.rotation.z=angle;
-      mesh.userData.info=info;
-      world.add(mesh);
-    }
-    for(let i=1;i<points.length;i++){
-      const [x0,y0]=points[i-1], [x1,y1]=points[i], dx=x1-x0, dy=y1-y0;
-      const length=Math.hypot(dx,dy);
-      if(length>0)add(new PlaneGeometry(length,s.width),(x0+x1)/2,(y0+y1)/2,-Math.atan2(dy,dx));
-    }
-    for(const [x,y] of points)add(new CircleGeometry(s.width/2,12),x,y);
+      detail:'外徑 Ø '+s.width.toFixed(2)+' m · Z '+s.z.toFixed(2)+' m'+(arc?' · 中心線 R '+s.r.toFixed(2)+' m':'')};
+    sketchPipe(s,new MeshLambertMaterial({color:tint}),info);
   }
   function context(span){
     const corners=[
