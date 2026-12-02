@@ -507,7 +507,7 @@
     if(roadScene){updateScene();return}
     if(sceneLoading)return;
     const script=document.createElement('script');
-    script.src='road-3d.js?v=transformer1';
+    script.src='road-3d.js?v=sketch-pipes1';
     sceneLoading=true;
     function fail(){
       sceneLoading=false;

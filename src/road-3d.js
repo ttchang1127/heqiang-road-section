@@ -2,7 +2,7 @@ import {
   AmbientLight, BoxGeometry, BufferGeometry, CircleGeometry, Color, CylinderGeometry,
   DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial,
   LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, OrthographicCamera, PlaneGeometry,
-  Raycaster, Scene, Vector2, Vector3, WebGLRenderer
+  Raycaster, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -183,13 +183,42 @@ function createRoad3D({changeCut,changeVisibility}){
       if(p.well)box(p.w,.045,span.l,p.x,-p.top+.0225,span.z,p.color,info);
     }
   }
-  function sketchFaces(s){
+  function sketchPipe(s,material,info){
+    const radius=s.width/2;
+    const roundedJoint=new SphereGeometry(radius,24,12);
+    let tube;
+    for(const [i,[x,y]] of s.pts.entries()){
+      const previous=s.pts[i-1];
+      if(previous){
+        const [px,py]=previous;
+        const dx=x-px, dy=py-y, length=Math.hypot(dx,dy);
+        if(!length)continue;
+        tube??=new CylinderGeometry(radius,radius,1,24,1,true);
+        const segment=new Mesh(tube,material);
+        segment.position.set((px+x)/2,-(py+y)/2,s.z);
+        segment.rotation.z=Math.atan2(-dx,dy);
+        segment.scale.y=length;
+        segment.userData.info=info;
+        world.add(segment);
+      }
+      const joint=new Mesh(roundedJoint,material);
+      joint.position.set(x,-y,s.z);
+      joint.userData.info=info;
+      world.add(joint);
+    }
+  }
+  function sketchShape(s){
     if((s.component?s.component.visible===false:!model.showSketches)||s.z< -model.length||s.z>0||
        (mode.value==='cut'&&s.z<model.cut)||(frontSection()&&s.z!==model.cut))return;
-    const points=linePoints(s), tint=s.color??'#9d3d58';
-    const name=s.component?.name??(s.kind==='arc'?'自繪圓弧':'自繪線條');
+    const arc=s.kind==='arc', tint=s.color??'#9d3d58';
+    const name=s.component?.name??(arc?'自繪圓弧':s.pts.length===2?'自繪直管':'自繪折管');
     const info={id:s.component?.id??s,name,
-      detail:'線寬 '+s.width.toFixed(2)+' m · Z '+s.z.toFixed(2)+' m'+(s.kind==='arc'?' · R '+s.r.toFixed(2)+' m':'')};
+      detail:(arc?'線寬 ':'外徑 Ø ')+s.width.toFixed(2)+' m · Z '+s.z.toFixed(2)+' m'+(arc?' · R '+s.r.toFixed(2)+' m':'')};
+    if(!arc){
+      sketchPipe(s,new MeshLambertMaterial({color:tint}),info);
+      return;
+    }
+    const points=linePoints(s);
     const material=new MeshBasicMaterial({color:tint,side:DoubleSide});
     function add(geometry,x,y,angle=0){
       const mesh=new Mesh(geometry,material);
@@ -252,7 +281,7 @@ function createRoad3D({changeCut,changeVisibility}){
     }
     if(mode.value!=='surface'){
       context(span);
-      for(const s of model.sketches)sketchFaces(s);
+      for(const s of model.sketches)sketchShape(s);
     }
     updateSelection();
   }
