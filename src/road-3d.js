@@ -135,6 +135,9 @@ function createRoad3D({changeCut,changeVisibility}){
       const band=model.bands.find(b=>b.id===id&&b.visible);
       if(!band||band.w<.65||model.length<2)continue;
       const x=band.start+band.w/2, z=-model.length*fraction;
+      const overlaps=model.facilities.some(p=>p.aboveGround&&p.visible&&
+        Math.abs(x-p.x)<p.w/2+.78&&z>=p.end-.78&&z<=p.start+.78);
+      if(overlaps)continue;
       outlined(new CylinderGeometry(.046,.070,1.25,7),[x,.625,z],'#8d8e7b',null,1,false);
       outlined(new IcosahedronGeometry(Math.min(.78,band.w*.48),1),[x,1.64,z],'#8fad79',null,1,false);
       outlined(new IcosahedronGeometry(Math.min(.58,band.w*.39),1),[x+.18,1.88,z+.08],'#aec794',null,1,false);
@@ -155,6 +158,13 @@ function createRoad3D({changeCut,changeVisibility}){
     if(frontSection()&&(p.start<model.cut||p.end>model.cut))return;
     const span=clearOrCap(p.start,p.end);
     if(!span)return;
+    if(p.aboveGround){
+      const detail='寬 '+p.w.toFixed(2)+' × 長 '+(p.start-p.end).toFixed(2)+' × 高 '+p.h.toFixed(2)+
+        ' m · 中心 X '+p.x.toFixed(2)+' m · Z '+p.start.toFixed(2)+' 至 '+p.end.toFixed(2)+' m';
+      const info={id:p.id,name:p.name,detail};
+      box(p.w,p.h,span.l,p.x,p.h/2,span.z,p.color,info);
+      return;
+    }
     const detail=(p.pipe?'Ø '+p.w.toFixed(2):'寬 '+p.w.toFixed(2)+' × 高 '+p.h.toFixed(2))+
       ' m · 頂深 '+p.top.toFixed(2)+' m · Z '+p.start.toFixed(2)+' 至 '+p.end.toFixed(2)+' m';
     const info={id:p.id,name:p.name,detail};
@@ -220,7 +230,7 @@ function createRoad3D({changeCut,changeVisibility}){
   function measureBounds(){
     let min=0,max=Math.max(model.row,model.width);
     for(const item of model.facilities){
-      if(!item.visible||item.start< -model.length||item.end>0)continue;
+      if(!item.visible||item.end>0||item.start< -model.length)continue;
       min=Math.min(min,item.x-item.w/2);
       max=Math.max(max,item.x+item.w/2);
     }
@@ -238,7 +248,7 @@ function createRoad3D({changeCut,changeVisibility}){
     const span=clearOrCap(0,-model.length);
     gradeFeatures(span);
     for(const p of model.facilities){
-      if(p.visible&&(mode.value!=='surface'||p.id==='F'))utility(p);
+      if(p.visible&&(mode.value!=='surface'||p.id==='F'||p.aboveGround))utility(p);
     }
     if(mode.value!=='surface'){
       context(span);
@@ -290,11 +300,17 @@ function createRoad3D({changeCut,changeVisibility}){
   });
 
   function refreshLayers(){
+    const ground=model.bands.filter(b=>b.id!=='drain').map(b=>({
+      ...b,key:'band:'+b.id,color:surfaceColors[b.id]??b.color
+    }));
+    const underground=[];
+    for(const p of model.facilities){
+      if(p.aboveGround)ground.push({...p,key:'transformer:'+p.id});
+      else underground.push({...p,key:'utility:'+p.id});
+    }
     const groups=[
-      ['地上構件',model.bands.filter(b=>b.id!=='drain').map(b=>({
-        ...b,key:'band:'+b.id,color:surfaceColors[b.id]??b.color
-      }))],
-      ['地下構件',model.facilities.map(p=>({...p,key:'utility:'+p.id}))]
+      ['地上構件',ground],
+      ['地下構件',underground]
     ];
     const drawings=new Map();
     for(const shape of model.sketches){
