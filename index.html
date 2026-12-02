@@ -56,12 +56,28 @@
 @media(max-width:740px){.scene-body{grid-template-columns:1fr}.scene-layers{border-left:0;border-top:1px solid #d9e3e3;max-height:none}}
 @media(max-width:560px){#sceneStage{height:420px}.scene-toolbar{padding-inline:12px}}
 @media print{.scene-toolbar,#sceneMessage,.scene-layers{display:none}.scene-body{display:block}}
+
+[data-transformer]{cursor:ew-resize;touch-action:none}
+.transformer-controls{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;padding:14px 20px}
+.transformer-controls label{display:flex;gap:7px;align-items:center}
+.transformer-controls input[type=number]{width:6em}
+.transformer-controls input[type=checkbox]{accent-color:#087a72}
+@media print{.transformer-controls{display:none}}
 </style><main><header><div><h1>和強路標準斷面</h1><p>西往東看 · 右半幅（南側） · 由道路中心向路權線量測</p></div><div class="tools">
 <button id="saveLayout" type="button">儲存配置</button>
 <button id="loadLayout" type="button" title="載入後會套用檔案內的配置">載入配置</button>
 <input id="layoutFile" type="file" accept=".json,application/json" aria-label="選擇配置 JSON 檔" hidden>
 <button id="download">下載斷面 SVG</button><button onclick="window.print()">列印圖面</button></div></header><p id="fileStatus" role="status" hidden></p>
 <label class="snap-pref"><input type="checkbox" id="snapEdges"> 每 0.10 m 吸附（含半格）</label><nav class="viewtabs" aria-label="選擇斷面"><a href="#surface">地面配置</a><a href="#underground">地下配置</a><a href="#3d">3D 模擬</a></nav><div id="surface"><section class="card"><div class="heading"><h2>地面水平配置</h2><label id="showDitchControl"><input id="surfaceDitch" type="checkbox" checked> 顯示道路水溝</label><span>半幅路權 13.50 m</span></div><div class="canvas"><svg id="drawing" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 335" aria-label="和強路右半幅水平尺寸及構件配置"></svg></div><div class="summary" aria-live="polite"><strong id="total"></strong><strong id="balance"></strong></div><p class="hint">拖曳圖下方的青色界線把手可調整相鄰兩帶；拖曳最右把手可改變配置總寬。僅水平方向按比例繪製。</p></section>
+<section class="card"><div class="heading"><h2>地面構件 · 變電箱</h2><strong id="transformerStatus" role="status"></strong></div>
+<div class="transformer-controls">
+  <label><input id="transformerVisible" type="checkbox" checked> 顯示變電箱</label>
+  <label>X 中心（m） <input id="transformerX" type="number" step="0.001"></label>
+  <label>Z 中心（m） <input id="transformerZ" type="number" max="0" step="0.001"></label>
+  <label>寬（m） <input id="transformerWidth" type="number" min="0.01" step="0.01"></label>
+  <label>長（m） <input id="transformerLength" type="number" min="0.01" step="0.01"></label>
+  <label>箱高（m） <input id="transformerHeight" type="number" min="0.01" max="5" step="0.01"></label>
+</div><p class="hint">拖曳地面圖上的變電箱可調整 X。沿道路的 Z 位置可在這裡輸入，或到平面圖拖曳。預設箱高 1.20 m 為示意值。</p></section>
 <section class="card" id="editor"><div class="heading"><h2>構件與尺寸</h2><button id="reset">還原原始配置</button></div><div class="tablewrap"><table><thead><tr><th>地面構件</th><th>起點（m）</th><th>終點（m）</th><th>水平寬（m）</th><th>移動構件</th></tr></thead><tbody id="rows"></tbody></table></div><p class="hint">車道起訖以標線中心定位，線寬已含在配置內。修改單項寬度時，外側構件隨之平移。</p></section></div>
 <div id="underground" hidden>
 <section class="card">
@@ -77,7 +93,7 @@
   <div class="canvas" id="planCanvas"><svg id="planDrawing" xmlns="http://www.w3.org/2000/svg" aria-label="和強路 X–Z 平面圖與剖切位置"></svg></div>
   <div class="summary"><strong id="planSelection">點選平面圖上的構件</strong><span>每格 0.20 × 0.20 m。勾選吸附可對齊到 0.10 m 半格。</span></div>
 </section>
-<section class="card"><div class="heading"><div><h2>地下斷面（X–Y）</h2><p>目前剖切 Z＝<strong id="cutReadout">−2.50</strong> m。地面 Y＝0，地下 Y 為負。</p></div><button id="ugDownload">下載地下斷面 SVG</button></div>
+<section class="card"><div class="heading"><div><h2>橫斷面（X–Y）</h2><p>目前剖切 Z＝<strong id="cutReadout">−2.50</strong> m。地面 Y＝0，地下 Y 為負。</p></div><button id="ugDownload">下載橫斷面 SVG</button></div>
 <div id="sketchBar" class="sketch-bar" role="group" aria-label="斷面繪圖工具">
 <label>工具 <select id="penMode"><option value="move">選取／移動</option><option value="line">直線／折線</option><option value="arc">圓弧</option></select></label>
 <label class="color-control">線色 <span id="penColorPreview" class="swatch" aria-hidden="true"></span><select id="penColor" aria-label="線色"></select></label>
@@ -142,7 +158,7 @@ function colorOptions(value=''){
 const initial=[['median','中央分隔島',220,'#adc7ad'],['inner','快車道',300,'#647780'],['outer','外側車道',320,'#71858c'],['drain','水溝',80,'#80bcc9'],['green','公設植栽帶',180,'#8bb89c'],['walk','人行道',250,'#d3ba95']];
 const surfaceKey='heqiang-surface-layout-v1';
 const fresh=()=>initial.map(v=>v.slice());
-let parts=fresh(),drag=null,showDitch=true,ditchDisplayColor;
+let parts=fresh(),drag=null,transformerDrag=null,showDitch=true,ditchDisplayColor;
 const limit=1350,minWidth=1,svg=document.querySelector('#drawing'),rows=document.querySelector('#rows');
 const f=v=>(v/100).toFixed(2),lane=p=>p&&['inner','outer'].includes(p[0]);
 function offsets(){
@@ -174,10 +190,41 @@ const snapStepM=snapStepCm/100;
 const snapBox=document.getElementById('snapEdges');
 try{snapBox.checked=localStorage.getItem('heqiang-edge-snap')==='on'}catch{}
 snapBox.onchange=()=>{try{localStorage.setItem('heqiang-edge-snap',snapBox.checked?'on':'off')}catch{}};
-const L=75,R=1135;let scale;
+const transformerKey='heqiang-transformer-v1';
+const defaultTransformer=()=>({x:null,w:1.2,h:1.2,visible:true});
+function readTransformer(value){
+  if(!value||(value.x!==null&&(!Number.isFinite(value.x)||Math.abs(value.x)>10000))||
+     !Number.isFinite(value.w)||value.w<.01||value.w>1000||
+     !Number.isFinite(value.h)||value.h<.01||value.h>5||
+     typeof value.visible!=='boolean')return null;
+  return {x:value.x,w:value.w,h:value.h,visible:value.visible};
+}
+let transformer=defaultTransformer();
+try{transformer=readTransformer(JSON.parse(localStorage.getItem(transformerKey)))??transformer}catch{}
+function persistTransformer(){
+  try{localStorage.setItem(transformerKey,JSON.stringify(transformer))}catch{}
+}
+function transformerBounds(){
+  const index=parts.findIndex(p=>p[0]==='median'), a=offsets();
+  return {start:a[index]/100,end:a[index+1]/100};
+}
+function transformerFootprint(){
+  const {start,end}=transformerBounds();
+  return {...transformer,id:'T',name:'變電箱',color:'#597a63',aboveGround:true,
+    x:transformer.x??(start+end)/2};
+}
+const L=75,R=1135;let scale,surfaceX0=L;
+
 function line(x,y,x2,y2,color='#627b80',attrs=''){return '<line x1="'+x+'" y1="'+y+'" x2="'+x2+'" y2="'+y2+'" stroke="'+color+'" '+attrs+'/>'}
 function txt(x,y,s,size=17,attrs=''){return '<text x="'+x+'" y="'+y+'" font-size="'+size+'" '+attrs+'>'+s+'</text>'}
-function render(table=true){const a=offsets(),total=a.at(-1),delta=total-limit;if(!drag)scale=(R-L)/Math.max(limit,total,1400);const x=v=>L+v*scale;let g='<title>和強路右半幅標準斷面（水平尺寸，單位 m）</title><desc>中心線至南側路權線 13.50 m。車道採標線心至心。</desc><defs><pattern id="soil" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M-2 9L9 -2M4 13L13 4" fill="none" stroke="#9dada3" stroke-width="1"/></pattern></defs><g font-family="PingFang TC,Microsoft JhengHei,sans-serif" fill="#203c44" text-anchor="middle">';
+function render(table=true){
+const a=offsets(),total=a.at(-1),delta=total-limit,cabinet=transformerFootprint();
+if(!drag&&!transformerDrag){
+  const lo=cabinet.visible?Math.min(0,(cabinet.x-cabinet.w/2)*100-12):0;
+  const hi=Math.max(limit,total,1400,cabinet.visible?(cabinet.x+cabinet.w/2)*100+12:0);
+  scale=(R-L)/(hi-lo);surfaceX0=L-lo*scale;
+}
+const x=v=>surfaceX0+v*scale;let g='<title>和強路右半幅標準斷面（水平尺寸，單位 m）</title><desc>中心線至南側路權線 13.50 m。車道採標線心至心。</desc><defs><pattern id="soil" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M-2 9L9 -2M4 13L13 4" fill="none" stroke="#9dada3" stroke-width="1"/></pattern></defs><g font-family="PingFang TC,Microsoft JhengHei,sans-serif" fill="#203c44" text-anchor="middle">';
 function dim(v,w,y,label,col){const s=x(v),e=x(w);return line(s,y,e,y,col)+line(s-3,y+5,s+3,y-5,col)+line(e-3,y+5,e+3,y-5,col)+txt((s+e)/2,y-8,label,17,'fill="'+col+'" font-weight="600"')}
 g+=dim(0,limit,42,'右半幅路權 13.50 m','#215f63')+dim(0,total,86,'配置總寬 '+f(total)+' m','#435c68');
 for(let i=0;i<a.length;i++)g+=line(x(a[i]),108,x(a[i]),181,'#acbabb','stroke-dasharray="3 3"');
@@ -185,25 +232,61 @@ for(let i=0;i<parts.length;i++){const [id,name,w,col]=parts[i],s=x(a[i]),e=x(a[i
 if(id==='drain'){const fill=ditchDisplayColor??col,edge=ditchDisplayColor??'#627e82';
 g+='<g data-surface-ditch="F"><path d="M'+s+' 207 V246 H'+e+' V207 Z" fill="'+fill+'" stroke="'+edge+'"/><path d="M'+(s+(e-s)*.16)+' 207 V237 H'+(e-(e-s)*.16)+' V207" fill="#edf7fa" stroke="'+edge+'"/>'+line(s,207,e,207,'#456972','stroke-dasharray="4 3"')+'</g>'}
 else{g+='<rect x="'+s+'" y="'+y+'" width="'+(e-s)+'" height="'+(246-y)+'" fill="'+col+'" stroke="#5b7171"/>';if((id==='median'||id==='green')&&e-s>36){for(let k=s+14;k<e-12;k+=25)g+='<path d="M'+(k-5)+' 197 l5 -9 l2 9 l4 -6" stroke="#548062" fill="none"/>'}if(id==='walk')for(let k=s+15;k<e;k+=27)g+=line(k,y,k-4,y+7,'#9e896e')}
-}g+='<rect x="'+L+'" y="247" width="'+(x(total)-L)+'" height="10" fill="url(#soil)"/>';
+}g+='<rect x="'+x(0)+'" y="247" width="'+(x(total)-x(0))+'" height="10" fill="url(#soil)"/>';
 for(let j=0;j<a.length;j++){const s=x(a[j]);if(lane(parts[j-1])||lane(parts[j])){g+=line(s,183,s,207,'#354c57','stroke-dasharray="3 2"')+'<circle cx="'+s+'" cy="207" r="3.5" fill="white" stroke="#354c57"/>'}
 if(j>0)g+='<g class="handle" data-i="'+j+'"><rect x="'+(s-11)+'" y="252" width="22" height="34" fill="transparent"/><path d="M'+s+' 255 l-6 8 v11 h12 v-11 Z" fill="#117d78"/></g>'}
-g+=line(L,48,L,252,'#245960','stroke-dasharray="7 4"')+txt(L,305,'道路中心 CL',15)+line(x(limit),46,x(limit),252,'#a24531','stroke-dasharray="6 4"')+txt(x(limit),305,'南側 R.O.W.',15,'fill="#a24531" text-anchor="end"');
+g+=line(x(0),48,x(0),252,'#245960','stroke-dasharray="7 4"')+txt(x(0),305,'道路中心 CL',15)+line(x(limit),46,x(limit),252,'#a24531','stroke-dasharray="6 4"')+txt(x(limit),305,'南側 R.O.W.',15,'fill="#a24531" text-anchor="end"');
+if(cabinet.visible){
+  const x0=x((cabinet.x-cabinet.w/2)*100), w=cabinet.w*100*scale, h=Math.min(30,cabinet.h*24);
+  g+='<g data-transformer><title>變電箱 · 寬 '+cabinet.w.toFixed(2)+' m</title>'+
+    '<rect x="'+x0+'" y="'+(198-h)+'" width="'+w+'" height="'+h+'" rx="2" fill="#bed1bd" stroke="#46634d" stroke-width="2"/>'+
+    txt(x0+w/2,192,w>46?'變電箱':'T',13,'fill="#2e4a35"')+'</g>';
+}
 g+=txt(600,320,'單位 m　｜　○ 車道標線中心　｜　高程、構造深度示意',14)+'</g>';svg.innerHTML=g;
+document.getElementById('transformerX').value=cabinet.x.toFixed(3);
+document.getElementById('transformerWidth').value=cabinet.w.toFixed(2);
+document.getElementById('transformerHeight').value=cabinet.h.toFixed(2);
+document.getElementById('transformerVisible').checked=cabinet.visible;
+const median=transformerBounds(), inside=cabinet.x-cabinet.w/2>=median.start-1e-9&&cabinet.x+cabinet.w/2<=median.end+1e-9;
+const cabinetStatus=document.getElementById('transformerStatus');
+cabinetStatus.className=inside?'ok':'warn';
+cabinetStatus.textContent=inside?'位於中央分隔島':'箱體超出中央分隔島';
 document.querySelector('#total').textContent='配置總寬　'+f(total)+' m';const b=document.querySelector('#balance');b.className=delta>0?'warn':'ok';b.textContent=delta>0?'超出右側路權 '+f(delta)+' m':delta<0?'路權內尚餘 '+f(-delta)+' m':'已與右側路權線齊平';
 if(table){rows.innerHTML=parts.map(([id,n,w,c],i)=>'<tr><td><span class="swatch" style="background:'+c+'"></span>'+n+'</td><td>'+f(a[i])+'</td><td>'+f(a[i+1])+'</td><td><input type="number" min="0.01" step="0.01" aria-label="'+n+'寬度" value="'+f(w)+'" data-row="'+i+'"></td><td><button data-move="-1" data-row="'+i+'" '+(i===0?'disabled':'')+' aria-label="'+n+'左移">左移</button><button data-move="1" data-row="'+i+'" '+(i===parts.length-1?'disabled':'')+' aria-label="'+n+'右移">右移</button></td></tr>').join('')}}
 rows.onchange=e=>{if(!e.target.matches('input'))return;const v=Number(e.target.value);if(Number.isFinite(v)&&v>=0.01&&v<=1000)parts[+e.target.dataset.row][2]=Math.round(v*100);persistSurface();render()};
 rows.onclick=e=>{const b=e.target.closest('button[data-move]');if(!b)return;const i=+b.dataset.row,j=i+(+b.dataset.move);[parts[i],parts[j]]=[parts[j],parts[i]];persistSurface();render()};
 function px(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse()).x}
-svg.onpointerdown=e=>{const t=e.target.closest('[data-i]');if(!t)return;e.preventDefault();const i=Number(t.dataset.i);drag={i,start:px(e),edge:offsets()[i],left:parts[i-1][2],right:parts[i]?.[2],id:e.pointerId};svg.setPointerCapture(e.pointerId)};
-svg.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;const delta=Math.round((px(e)-d.start)/scale),lo=minWidth-d.left,hi=d.right===undefined?100000-d.left:d.right-minWidth;
+svg.onpointerdown=e=>{
+if(e.button!==0||drag||transformerDrag)return;
+if(e.target.closest('[data-transformer]')){
+  e.preventDefault();transformerDrag={id:e.pointerId,start:px(e),x:transformerFootprint().x,original:transformer.x};
+  svg.setPointerCapture(e.pointerId);return;
+}
+const t=e.target.closest('[data-i]');if(!t)return;e.preventDefault();const i=Number(t.dataset.i);drag={i,start:px(e),edge:offsets()[i],left:parts[i-1][2],right:parts[i]?.[2],id:e.pointerId};svg.setPointerCapture(e.pointerId)};
+svg.onpointermove=e=>{
+if(transformerDrag?.id===e.pointerId){
+  const {start,x:origin}=transformerDrag, x=origin+(px(e)-start)/scale/100;
+  const half=transformer.w/2;
+  const left=Math.round((x-half)/snapStepM)*snapStepM+half;
+  const right=Math.round((x+half)/snapStepM)*snapStepM-half;
+  const next=snapBox.checked?(Math.abs(left-x)<=Math.abs(right-x)?left:right):x;
+  transformer.x=Math.max(-10000,Math.min(10000,Math.round(next*1000)/1000));
+  render(false);return;
+}
+if(!drag||drag.id!==e.pointerId)return;const d=drag;const delta=Math.round((px(e)-d.start)/scale),lo=minWidth-d.left,hi=d.right===undefined?100000-d.left:d.right-minWidth;
 let move=Math.max(lo,Math.min(hi,delta));
 if(snapBox.checked){
   const first=Math.ceil((d.edge+lo)/snapStepCm),last=Math.floor((d.edge+hi)/snapStepCm);
   if(first<=last)move=snapStepCm*Math.max(first,Math.min(last,Math.round((d.edge+move)/snapStepCm)))-d.edge;
 }
 parts[d.i-1][2]=d.left+move;if(d.right!==undefined)parts[d.i][2]=d.right-move;render()};
-svg.onpointerup=svg.onpointercancel=()=>{if(drag){drag=null;persistSurface();render()}};
+svg.onpointerup=svg.onpointercancel=e=>{
+  if(transformerDrag?.id===e.pointerId){
+    if(e.type==='pointercancel')transformer.x=transformerDrag.original;
+    transformerDrag=null;persistTransformer();render(false);return;
+  }
+  if(drag?.id===e.pointerId){drag=null;persistSurface();render()}
+};
 document.querySelector('#reset').onclick=()=>{parts=fresh();persistSurface();render()};
 document.querySelector('#download').onclick=()=>{const out=svg.cloneNode(true);out.querySelectorAll('.handle').forEach(h=>h.remove());out.setAttribute('width','1200');out.setAttribute('height','335');const url=URL.createObjectURL(new Blob([out.outerHTML],{type:'image/svg+xml'}));const a=document.createElement('a');a.href=url;a.download='和強路_右半幅標準斷面.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};render();
-</script><script src="section-sketch.js?v=scene2"></script><script src="section-plan.js?v=planedges1"></script><script src="underground.js?v=scene3"></script></html>
+</script><script src="section-sketch.js?v=scene2"></script><script src="section-plan.js?v=transformer1"></script><script src="underground.js?v=transformer1"></script></html>

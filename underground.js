@@ -85,15 +85,16 @@
     }
   } catch {}
   function persist(){try{localStorage.setItem(key,JSON.stringify(items))}catch{}}
-  const unit=62, ground=83, left=68, bottom=ground+5*unit;
+  const unit=62, baseGround=83, left=68;
+  let ground=baseGround, sectionHeight=480;
   const plan=createSectionPlan({
-    unit,left,ids:utilities.map(p=>p.id),snapAxis,
-    selectItem(id){if(id==='F')draw();else select(id)},
+    unit,left,ids:[...utilities.map(p=>p.id),'T'],snapAxis,
+    selectItem(id){if(id==='F'||id==='T')draw();else select(id)},
     moveComponent(shape,points,z){sketch.moveOnPlan(shape,points,z)},
     saveComponents(){sketch.savePlanMove()},
     moveItem:movePlanItem,
     changed(refreshTable,saveUtilities){
-      if(saveUtilities){persist();persistSurface();}
+      if(saveUtilities){persist();persistSurface();persistTransformer()}
       if(refreshTable)renderTable();
       draw();
     }
@@ -106,6 +107,7 @@
   function layout(){
     const surfaceEnd=offsets().at(-1)/100;
     const visible=items.filter(p=>!hidden.has(p.id));
+    if(transformer.visible)visible.push(transformerFootprint());
     const lo=Math.floor(Math.min(-2,sketch.minX,...visible.map(p=>p.x-p.w/2-.75)));
     const hi=Math.ceil(Math.max(16,sketch.maxX,surfaceEnd+.6,...visible.map(p=>p.x+p.w/2+.75)));
     return {lo,hi,width:left+(hi-lo)*unit+28};
@@ -121,6 +123,11 @@
     };
   }
   function movePlanItem(id,x,w){
+    if(id==='T'){
+      const next=readTransformer({...transformer,x,w:w??transformer.w});
+      if(next){transformer=next;render(false)}
+      return;
+    }
     if(id!=='F'){
       const p=items.find(item=>item.id===id);
       const next={...p,x,w:w??p.w};
@@ -139,8 +146,13 @@
   }
   function draw(){
     if(!moving&&!plan.dragging)frame=layout();
+    const cabinet=transformerFootprint(), cabinetInSection=cabinet.visible&&plan.includes('T');
+    const rise=cabinet.visible?Math.ceil(cabinet.h*unit):0;
+    ground=baseGround+rise;
+    sectionHeight=480+rise;
+    const bottom=ground+5*unit;
     const {lo,hi,width}=frame, X=v=>left+(v-lo)*unit, Y=d=>ground+d*unit;
-    plot.setAttribute('viewBox','0 0 '+width+' 480');
+    plot.setAttribute('viewBox','0 0 '+width+' '+sectionHeight);
     plot.style.minWidth=Math.round(width*.80)+'px';
     let art='<title>和強路右半幅 · 地下設施配置</title><defs><pattern id="grid20" x="'+X(0)+'" y="'+ground+'" width="12.4" height="12.4" patternUnits="userSpaceOnUse"><path d="M12.4 0 H0 V12.4" stroke="#c4d8d8" fill="none"/></pattern><pattern id="grid100" x="'+X(0)+'" y="'+ground+'" width="62" height="62" patternUnits="userSpaceOnUse"><path d="M62 0 H0 V62" stroke="#91b5b7" fill="none"/></pattern></defs><g font-family="PingFang TC,Microsoft JhengHei,sans-serif" text-anchor="middle" fill="#28464e">';
     const span=(hi-lo)*unit;
@@ -153,7 +165,7 @@
     const ditch=ditchFootprint(surfaceOffsets), ditchInSection=showDitch&&plan.includes('F');
     for(const {id,name,start,width:w,color} of bands){
       if(id==='drain'&&!ditchInSection)continue;
-      art+='<rect x="'+X(start)+'" y="61" width="'+w*unit+'" height="21" fill="'+color+'"/>';
+      art+='<rect x="'+X(start)+'" y="'+(ground-22)+'" width="'+w*unit+'" height="21" fill="'+color+'"/>';
       if(w>.59)art+=txt(X(start+w/2),52,name,w<1.1?12:15);
     }
     art+=line(left,ground,X(hi),ground,'#32585c','stroke-width="2"');
@@ -163,6 +175,13 @@
       art+=line(X(v),28,X(v),bottom,clr,'stroke-dasharray="6 4"')+txt(X(v),20,n,15,'fill="'+clr+'"');
     }
     art+=txt(X(6.75),20,'剖切 Z＝'+fmt(plan.state.cut)+' m',15,'font-weight="700"');
+    if(cabinetInSection){
+      const x=X(cabinet.x), w=cabinet.w*unit, y=Y(-cabinet.h);
+      const dimensions=fmt(cabinet.w)+' × '+fmt(cabinet.h)+' m';
+      art+='<g data-utility="T"><title>變電箱　寬 × 高 '+dimensions+'</title>'+
+        '<rect x="'+(x-w/2)+'" y="'+y+'" width="'+w+'" height="'+cabinet.h*unit+'" fill="#bed1bd" stroke="'+cabinet.color+'" stroke-width="2"/>'+
+        txt(x,ground-(ground-y)/2+4,w>54?'變電箱':'T',13,'fill="#2e4a35"')+'</g>';
+    }
     const interval=Math.max(1,Math.ceil((hi-lo)/30));
     for(let i=Math.ceil(lo/interval)*interval;i<=hi;i+=interval)art+=txt(X(i),bottom+20,i,14);
     art+=txt((left+X(hi))/2,bottom+44,'距道路中心的水平偏距 X（m）',15);
@@ -188,8 +207,9 @@
     const dx=X(ditch.x-ditchWidth/2),end=X(ditch.x+ditchWidth/2),base=Y(.8);
     const ditchFill=ditchDisplayColor??'#8ed4dc', ditchStroke=ditchDisplayColor??'#246878';
     if(ditchInSection)art+='<g data-ditch="F" pointer-events="none"><title>道路水溝 '+fmt(ditchWidth)+' × 0.80 m</title><path d="M'+dx+' '+ground+' V'+base+' H'+end+' V'+ground+'" fill="'+ditchFill+'" fill-opacity=".23" stroke="'+ditchStroke+'" stroke-width="3"/>'+txt(end+6,ground+17,'F '+fmt(ditchWidth)+' × 0.80 m',14,'text-anchor="start" fill="'+ditchStroke+'" stroke="white" stroke-width="4" paint-order="stroke"')+'</g>';
-    const legend=utilities.filter(p=>!hidden.has(p.id)&&plan.includes(p.id)).map(p=>p.id+' '+p.name).join('　　');
-    art+=txt((left+X(hi))/2,bottom+71,legend,14)+'</g>';
+    const legend=utilities.filter(p=>!hidden.has(p.id)&&plan.includes(p.id)).map(p=>p.id+' '+p.name);
+    if(cabinetInSection)legend.push('T 變電箱');
+    art+=txt((left+X(hi))/2,bottom+71,legend.join('　　'),14)+'</g>';
     art+='<defs><clipPath id="sketchClip"><rect x="'+left+'" y="'+ground+'" width="'+span+'" height="'+5*unit+'"/></clipPath></defs><g clip-path="url(#sketchClip)"><g class="sketch-layer" transform="translate('+X(0)+' '+ground+') scale('+unit+')"></g></g>';
     plot.innerHTML=art;
     sketch.setSection(plan.state.cut);
@@ -198,6 +218,7 @@
       ...p,color:colors.get(p.id)??p.color,maxWidth:p.pipe?round(5-p.top):1000
     }));
     if(showDitch)footprints.splice(footprints[0]?.id==='E'?1:0,0,ditch);
+    if(cabinet.visible)footprints.push(cabinet);
     plan.draw({frame,bands,sketches:sketch.shapes,footprints});
     updateSliceStatus();
     if(location.hash==='#3d'&&roadScene)updateScene();
@@ -219,6 +240,7 @@
     ).join('');
   }
   function renderTable(){
+    syncTransformerControls();
     const ditch=plan.spanFor('F');
     find('ditchZStart').value=fmt(ditch.start);
     find('ditchZEnd').value=fmt(ditch.end);
@@ -307,6 +329,10 @@
   plot.onpointerdown=e=>{
     if(moving||sketch.pointerDown(e))return;
     const target=e.target.closest('[data-utility]');if(!target||moving)return;
+    if(target.dataset.utility==='T'){
+      e.preventDefault();moving={cabinet:true,id:e.pointerId,start:coords(e),x:transformerFootprint().x,original:transformer.x};
+      plot.setPointerCapture(e.pointerId);return;
+    }
     const p=items.find(v=>v.id===target.dataset.utility);
     e.preventDefault();moving={p,id:e.pointerId,start:coords(e),x:p.x,top:p.top};
     plot.setPointerCapture(e.pointerId);select(p.id);find('ugMsg').textContent='';
@@ -315,7 +341,13 @@
     if(sketch.pointerMove(e))return;
     if(!moving||moving.id!==e.pointerId)return;
     const d=moving,now=coords(e);
-    const x=d.x+(now.x-d.start.x)/unit, y=d.top+(now.y-d.start.y)/unit, h=height(d.p);
+    const x=d.x+(now.x-d.start.x)/unit;
+    if(d.cabinet){
+      const half=transformer.w/2;
+      const next=snapBox.checked?snapAxis(x,[-half,half],-10000,10000):round(Math.max(-10000,Math.min(10000,x)));
+      movePlanItem('T',next);draw();return;
+    }
+    const y=d.top+(now.y-d.start.y)/unit, h=height(d.p);
     if(snapBox.checked){
       d.p.x=snapAxis(x,[-d.p.w/2,d.p.w/2],-10000,10000);
       d.p.top=snapAxis(y,[0,h],0,5-h);
@@ -328,15 +360,21 @@
   plot.onpointerup=plot.onpointercancel=e=>{
     if(sketch.pointerEnd(e))return;
     if(!moving||moving.id!==e.pointerId)return;
+    if(moving.cabinet){
+      if(e.type==='pointercancel'){transformer.x=moving.original;render(false)}
+      moving=null;persistTransformer();draw();return;
+    }
     moving=null;persist();draw();
   };
   find('ugReset').onclick=()=>{
-    items=defaults();active='A';hidden.clear();colors.clear();plan.replace(plan.defaults());
+    const initialPlan=plan.defaults();
+    if(plan.state.spans.T)initialPlan.spans.T=plan.state.spans.T;
+    items=defaults();active='A';hidden.clear();colors.clear();plan.replace(initialPlan);
     find('ugMsg').textContent='';
     persist();persistVisibility();persistColors();syncDitch();renderTable();draw();
   };
   find('ugDownload').onclick=()=>{
-    const copy=plot.cloneNode(true);copy.querySelectorAll('[data-draft]').forEach(el=>el.remove());copy.removeAttribute('style');copy.setAttribute('width',frame.width);copy.setAttribute('height',480);
+    const copy=plot.cloneNode(true);copy.querySelectorAll('[data-draft]').forEach(el=>el.remove());copy.removeAttribute('style');copy.setAttribute('width',frame.width);copy.setAttribute('height',sectionHeight);
     const uri=URL.createObjectURL(new Blob([copy.outerHTML],{type:'image/svg+xml'}));
     const link=document.createElement('a');link.href=uri;link.download='和強路_地下配置.svg';link.click();setTimeout(()=>URL.revokeObjectURL(uri),2000);
   };
@@ -346,11 +384,38 @@
     status.classList.toggle('error',error);
     status.textContent=message;
   }
+  function syncTransformerControls(){
+    const {start,end}=plan.spanFor('T');
+    find('transformerZ').value=coord((start+end)/2);
+    find('transformerLength').value=fmt(start-end);
+  }
+  for(const [id,field] of [['transformerX','x'],['transformerWidth','w'],['transformerHeight','h'],['transformerVisible','visible']]){
+    const input=find(id);
+    input.onchange=()=>{
+      const value=field==='visible'?input.checked:field==='x'?
+        Math.round(input.valueAsNumber*1000)/1000:round(input.valueAsNumber);
+      const next=readTransformer({...transformer,[field]:value});
+      if(next){transformer=next;persistTransformer()}
+      render(false);draw();
+      if(!next)find('transformerStatus').textContent='請輸入有效位置或尺寸。';
+    };
+  }
+  for(const id of ['transformerZ','transformerLength']){
+    find(id).onchange=()=>{
+      const center=find('transformerZ').valueAsNumber, length=round(find('transformerLength').valueAsNumber);
+      const start=Math.round((center+length/2)*1000)/1000;
+      const end=Math.round((center-length/2)*1000)/1000;
+      const ok=plan.setSpan('T',{start,end});
+      syncTransformerControls();draw();render(false);
+      if(!ok)find('transformerStatus').textContent='箱體 Z 範圍須介於 −1000 與 0 m，長度至少 0.01 m。';
+    };
+  }
   const layoutFormat='heqiang-road-section';
   find('saveLayout').onclick=()=>{
     const configuration={
       format:layoutFormat,version:3,
       surface:serializeSurface(),
+      transformer,
       utilities:items.map(({id,x,top,w,h})=>({id,x,top,w,h})),
       hidden:[...hidden],
       sceneHidden:[...sceneHidden],
@@ -386,10 +451,12 @@
       const restoredPlan=data.version===3?plan.read(data.plan):plan.defaults();
       const restoredSceneHidden=data.sceneHidden??[];
       const restoredColors=readColors(data.colors??{});
-      if(!restored||!restoredPlan||!restoredColors||!surface||!drawings||!validHidden(data.hidden)||!validSceneHidden(restoredSceneHidden)||
+      const restoredTransformer=readTransformer(data.transformer??defaultTransformer());
+      if(!restored||!restoredPlan||!restoredColors||!restoredTransformer||!surface||!drawings||!validHidden(data.hidden)||!validSceneHidden(restoredSceneHidden)||
          typeof data.snap!=='boolean')throw new Error('layout');
 
       parts=surface;persistSurface();
+      transformer=restoredTransformer;persistTransformer();
       items=restored;persist();
       hidden=new Set(data.hidden);persistVisibility();
       sceneHidden=new Set(restoredSceneHidden);persistSceneVisibility();
@@ -410,6 +477,7 @@
     for(const key of keys){
       const [kind,id]=key.split(':');
       if(kind==='member')components.push(id);
+      else if(kind==='transformer')transformer.visible=visible;
       else{
         const muted=kind==='utility'?hidden:sceneHidden;
         if(visible)muted.delete(id);
@@ -417,7 +485,7 @@
       }
     }
     if(components.length)sketch.setComponentVisibility(components,visible);
-    persistVisibility();persistSceneVisibility();syncDitch();renderTable();draw();
+    persistVisibility();persistSceneVisibility();persistTransformer();syncDitch();renderTable();draw();
   }
   function updateScene(){
     const a=offsets(),ditch=ditchFootprint(a);
@@ -428,6 +496,7 @@
       ...p,h:height(p),...plan.spanFor(p.id),color:colors.get(p.id)??p.color,visible:!hidden.has(p.id)
     }));
     facilities.push({...ditch,...plan.spanFor('F'),top:0,h:.8,visible:showDitch});
+    facilities.push({...transformerFootprint(),...plan.spanFor('T')});
     roadScene.setModel({
       bands,facilities,sketches:sketch.shapes,showSketches:!sceneHidden.has('sketches'),
       length:plan.state.length,cut:plan.state.cut,width:a.at(-1)/100,row:limit/100,
@@ -438,7 +507,7 @@
     if(roadScene){updateScene();return}
     if(sceneLoading)return;
     const script=document.createElement('script');
-    script.src='road-3d.js?v=scene3';
+    script.src='road-3d.js?v=transformer1';
     sceneLoading=true;
     function fail(){
       sceneLoading=false;
@@ -473,5 +542,6 @@
     });
   }
   syncDitch();
+  syncTransformerControls();
   window.addEventListener('hashchange',switchView);switchView();
 })();

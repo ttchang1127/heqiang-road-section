@@ -42,12 +42,16 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
   }catch{}
   function persist(){try{localStorage.setItem(key,JSON.stringify(state))}catch{}}
   function replace(next){state=next;selection=null;persist()}
-  function spanFor(id){return state.spans[id]??{start:0,end:-state.length}}
+  function spanFor(id){
+    return state.spans[id]??(id==='T'?{start:-1.5,end:-3.5}:{start:0,end:-state.length});
+  }
   function includes(id){const {start,end}=spanFor(id);return state.cut>=end&&state.cut<=start}
   function updateSpan(id,field,value){
-    const next={...spanFor(id),[field]:round(value)};
-    if(!validSpan(next))return false;
-    state.spans[id]=next;persist();return true;
+    return setSpan(id,{...spanFor(id),[field]:round(value)});
+  }
+  function setSpan(id,span){
+    if(!validSpan(span))return false;
+    state.spans[id]=span;persist();return true;
   }
   function syncControls(){
     lengthInput.value=state.length.toFixed(2);
@@ -144,7 +148,8 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
       art+='<rect x="'+(x-w/2)+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+p.color+'" fill-opacity="'+(p===selectedItem?'.45':'.29')+'" stroke="'+p.color+'" stroke-width="'+stroke+'"/>';
       if(h<14)art+='<rect x="'+(x-w/2)+'" y="'+Math.max(y-5,top)+'" width="'+w+'" height="'+Math.min(14,bottom-y+5)+'" fill="transparent"/>';
       const labelX=w>=20?x:x+w/2+9;
-      art+=txt(labelX,h>=25?y+17:Math.max(top+12,y-5),p.id,14,
+      const tag=p.aboveGround&&w>=66?p.name:p.id;
+      art+=txt(labelX,h>=25?y+17:Math.max(top+12,y-5),tag,14,
         'fill="'+p.color+'" font-weight="700" stroke="white" stroke-width="3" paint-order="stroke"');
       const x0=x-w/2, x1=x+w/2, y1=y+h;
       const edges=[
@@ -337,7 +342,7 @@ function createSectionPlan({unit,left,ids,changed,selectItem,moveItem,moveCompon
     link.href=url;link.download='和強路_平面配置.svg';link.click();
     setTimeout(()=>URL.revokeObjectURL(url),2000);
   };
-  return {draw,read,replace,defaults,spanFor,includes,updateSpan,goTo,
+  return {draw,read,replace,defaults,spanFor,includes,updateSpan,setSpan,goTo,
     get state(){return state},
     get dragging(){return Boolean(gesture)}
   };
